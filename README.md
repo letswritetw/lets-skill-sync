@@ -39,6 +39,24 @@ hub/
 
 ## 安裝
 
+### 方法一：下載後雙擊（不用打指令）
+
+到 [Releases 最新版](https://github.com/letswritetw/lets-skill-sync/releases/latest) 下載：
+
+| 系統 | 下載 | 怎麼做 |
+|---|---|---|
+| Windows 11 | `install-lss-windows.cmd` | 雙擊。會開一個黑色視窗跑完安裝，然後自動用瀏覽器打開 lss。 |
+| macOS | `install-lss-macos.zip` | 雙擊解壓縮，再雙擊 `install-lss-macos.command`。會開「終端機」跑完安裝，然後自動打開 lss。 |
+
+第一次打開時系統可能會擋，因為這兩個檔案沒有經過 Apple／Microsoft 的付費簽章：
+
+- **Windows**：如果出現「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」。
+- **macOS**：如果出現「無法打開／無法驗證開發者」，到「系統設定 → 隱私權與安全性」往下捲，按「強制打開」，再雙擊一次。
+
+雙擊檔案做的事和下面的一行指令完全一樣（下載、驗證 SHA-256、加入 PATH），只是幫你把指令包起來。
+
+### 方法二：貼一行指令
+
 **macOS / Linux**（終端機貼上一行）：
 
 ```bash
@@ -179,6 +197,10 @@ scripts/build-release.sh v0.1.0        # 打包 6 個平台到 dist/
 ```
 
 CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝腳本安裝、測試背景排程。推送 `v*` tag 會自動建立 GitHub Release。
+
+## 發佈新版本
+
+把 `VERSION` 檔改成新版號（例如 `v0.2.0`）並合併到 main，GitHub Actions 會自動建立同名標籤、跑測試、編譯 6 個平台的執行檔和雙擊安裝檔，發佈成 Release。也可以直接推 `v*` 標籤。
 
 ## 授權
 

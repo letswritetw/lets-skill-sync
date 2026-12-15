@@ -21,5 +21,8 @@ for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 wi
   fi
   rm -rf "$work"
 done
-(cd dist && sha256sum lss_* > checksums.txt)
+# Double-click installers. The macOS one is zipped so it keeps its executable bit.
+cp packaging/install-lss-windows.cmd dist/
+(cd packaging && zip -q -X ../dist/install-lss-macos.zip install-lss-macos.command)
+(cd dist && sha256sum lss_* install-lss-* > checksums.txt)
 ls -l dist

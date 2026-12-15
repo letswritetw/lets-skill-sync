@@ -34,6 +34,11 @@ jobs:
           go-version-file: go.mod
       - run: scripts/build-release.sh v0.0.0-ci
       - run: LSS_DOWNLOAD_BASE="file://$PWD/dist" sh install.sh
+      - name: double-click installer (zip keeps the executable bit)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dc" && unzip -q dist/install-lss-macos.zip -d "$RUNNER_TEMP/dc"
+          test -x "$RUNNER_TEMP/dc/install-lss-macos.command"
+          LSS_NO_LAUNCH=1 LSS_INSTALLER="$PWD/install.sh" LSS_DOWNLOAD_BASE="file://$PWD/dist" "$RUNNER_TEMP/dc/install-lss-macos.command"
       - name: smoke
         run: |
           export PATH="$HOME/.local/bin:$PATH"
@@ -66,6 +71,13 @@ jobs:
         run: |
           $env:LSS_DOWNLOAD_BASE = "file:///" + ((Resolve-Path dist).Path -replace '\\','/')
           ./install.ps1
+      - name: double-click installer
+        shell: cmd
+        run: |
+          set "LSS_NO_LAUNCH=1"
+          for /f "delims=" %%i in ('powershell -NoProfile -Command "'file:///' + ((Resolve-Path dist).Path -replace '\\','/')"') do set "LSS_DOWNLOAD_BASE=%%i"
+          set "LSS_INSTALLER=%CD%\install.ps1"
+          call packaging\install-lss-windows.cmd
       - name: smoke
         shell: pwsh
         run: |
