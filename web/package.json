@@ -1,0 +1,29 @@
+{
+  "name": "lss-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/montserrat": "^5.3.1",
+    "@lucide/vue": "^1.92.0",
+    "highlight.js": "^11.13.0",
+    "tailwind-merge": "^3.7.3",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/tsconfig": "^0.9.1",
+    "balsa-ui": "^0.8.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.3",
+    "vue-tsc": "^3.4.1"
+  }
+}

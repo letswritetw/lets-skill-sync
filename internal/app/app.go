@@ -31,6 +31,8 @@ type App struct {
 	// project is set by -p/--project: work on the current repo's
 	// .lss/ folder and its project-level agent folders instead of the hub.
 	project bool
+	// report, when set (by the interface), collects structured results.
+	report *report
 }
 
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }
@@ -365,7 +367,7 @@ func lock(waiting func()) (func(), error) {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("another lss command is still running (lock file %s); try again shortly", p)
+			return nil, zh(fmt.Errorf("another lss command is still running (lock file %s); try again shortly", p), "另一個 lss 指令（可能是背景拉取）還在執行，等了一分鐘還沒結束。請稍後再試。")
 		}
 		if !told && waiting != nil {
 			waiting()

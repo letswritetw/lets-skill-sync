@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -131,10 +132,16 @@ func TestUIGuardsAndRuns(t *testing.T) {
 	if w := do("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "lets-skill-sync") {
 		t.Fatalf("index: %d", w.Code)
 	}
-	if w := do("GET", "/fonts/overpass.woff2", "", ""); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
-		t.Fatalf("font: %d %s", w.Code, w.Header().Get("Content-Type"))
+	// the page loads its built script, which the asset route serves
+	idx := do("GET", "/", "", "")
+	m := regexp.MustCompile(`/assets/[^"]+\.js`).FindString(idx.Body.String())
+	if m == "" || !strings.Contains(idx.Header().Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Fatalf("index does not load a built script: %q", idx.Body.String())
 	}
-	for _, p := range []string{"/fonts/../index.html", "/fonts/OFL.txt", "/fonts/missing.woff2"} {
+	if w := do("GET", m, "", ""); w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("%s: %d %s", m, w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, p := range []string{"/assets/../index.html", "/assets/missing.js", "/index.html"} {
 		if w := do("GET", p, "", ""); w.Code == 200 {
 			t.Fatalf("%s: %d", p, w.Code)
 		}

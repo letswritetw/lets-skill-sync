@@ -31,7 +31,7 @@ func (a *App) checkSkill(name, dir string, allowRisky bool) error {
 		a.printf("  %-6s %s/%s:%d  [%s] %s\n", f.Severity, name, f.File, f.Line, f.Rule, f.Text)
 	}
 	if high > 0 && !allowRisky {
-		return fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high)
+		return zh(fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), "%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過下面列出的內容、確定可以信任，再在終端機加 --allow-risky 執行。", name, high)
 	}
 	if high+med > 0 {
 		a.printf("  (%s: %d high, %d medium — review before use)\n", name, high, med)

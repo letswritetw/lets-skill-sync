@@ -107,6 +107,7 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 	}
 	if len(plans) == 0 {
 		a.printf("No agents enabled on this device (lss targets enable <name>).\n")
+		a.note(func(r *report) { r.Synced, r.NoAgents = !o.dryRun, true })
 		return nil
 	}
 	home, err := paths.Home()
@@ -124,6 +125,25 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 		})
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", label, err))
+		}
+		if !o.dryRun {
+			d := deployed{Agents: p.names, Dir: paths.Portable(p.dir), Skills: p.skills}
+			if err != nil {
+				d.Error = chinese(err)
+				if d.Error == "" {
+					d.Error = err.Error()
+				}
+			}
+			for _, ac := range acts {
+				switch ac.Kind {
+				case "unchanged":
+				case "skipped":
+					d.Skipped = append(d.Skipped, skip{ac.Skill, skipWhy(ac.Detail)})
+				default:
+					d.Changed = append(d.Changed, ac.Skill)
+				}
+			}
+			a.note(func(r *report) { r.Synced = true; r.Deployed = append(r.Deployed, d) })
 		}
 		var lines []string
 		for _, ac := range acts {
@@ -169,7 +189,7 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 		patchState(func(s *localState) { s.LastSync = c.state.LastSync })
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("sync failed:\n  %s", strings.Join(errs, "\n  "))
+		return zh(fmt.Errorf("sync failed:\n  %s", strings.Join(errs, "\n  ")), "有 agent 的資料夾沒有部署成功，原因在下面的原文；其他 agent 已照常部署。")
 	}
 	return nil
 }
@@ -278,7 +298,7 @@ func (a *App) cmdPull(args []string) error {
 		return err
 	}
 	if !gitx.HasRemote(c.hub.Dir) {
-		return fmt.Errorf("the hub has no GitHub remote yet; run: lss init --repo <url>")
+		return zh(fmt.Errorf("the hub has no GitHub remote yet; run: lss init --repo <url>"), "還沒連接 GitHub。在終端機執行 lss init --repo <你的 repo 網址>。")
 	}
 	before, _ := gitx.Run(c.hub.Dir, "rev-parse", "HEAD")
 	if err := c.commit("lss: local changes on " + c.dev.Name); err != nil {

@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "./styles/balsa-foundation.css";
+@import "./styles/balsa-theme.css";
+@import "./styles/balsa-shadcn-bridge.css";
+@import "./styles/balsa-palette.css";
+@import "./styles/balsa-design-system-palette.css";

@@ -60,7 +60,7 @@ func (a *App) cmdInstall(args []string) error {
 	a.printf(" ...\n")
 	f, err := source.Fetch(src)
 	if err != nil {
-		return err
+		return zh(err, "下載不了 %s。請確認網址或 owner/repo 拼對；私有 repo 要先讓 git 能登入 GitHub（gh auth login）。", src.ID)
 	}
 	defer f.Close()
 	found, err := source.Discover(f.Root, src.Path)
@@ -68,7 +68,7 @@ func (a *App) cmdInstall(args []string) error {
 		return err
 	}
 	if len(found) == 0 {
-		return fmt.Errorf("no SKILL.md found in %s", pos[0])
+		return zh(fmt.Errorf("no SKILL.md found in %s", pos[0]), "%s 裡找不到任何 SKILL.md，這個位置可能不是 skill，或要再指定到子資料夾。", pos[0])
 	}
 
 	chosen := found
@@ -83,7 +83,10 @@ func (a *App) cmdInstall(args []string) error {
 				}
 			}
 			if !ok {
-				return fmt.Errorf("skill %q not found in source; available: %s", w, names(found))
+				return &choiceError{
+					zhError: zhError{fmt.Errorf("skill %q not found in source; available: %s", w, names(found)), fmt.Sprintf("這個來源裡沒有叫 %s 的 skill，請從下面的清單挑。", w)},
+					choices: choices(found),
+				}
 			}
 		}
 	} else if len(found) > 1 && !*all {
@@ -91,7 +94,10 @@ func (a *App) cmdInstall(args []string) error {
 		for _, fd := range found {
 			a.printf("  %-30s %s\n", fd.Name, trunc(fd.Description, 70))
 		}
-		return fmt.Errorf("%w: choose with --skill <name,...> or install all with --all", ErrUsage)
+		return &choiceError{
+			zhError: zhError{fmt.Errorf("%w: choose with --skill <name,...> or install all with --all", ErrUsage), fmt.Sprintf("這個來源裡有 %d 個 skill，請挑要裝哪幾個，或全部安裝。", len(found))},
+			choices: choices(found),
+		}
 	}
 	if *as != "" {
 		if len(chosen) != 1 {
@@ -103,10 +109,10 @@ func (a *App) cmdInstall(args []string) error {
 	var installed []string
 	for _, fd := range chosen {
 		if err := skill.ValidName(fd.Name); err != nil {
-			return fmt.Errorf("%v (rename it with --name)", err)
+			return zh(fmt.Errorf("%v (rename it with --name)", err), "skill 名稱 %q 不符合規則（只能用小寫英文、數字和 -），請用 --name 換個名字安裝。", fd.Name)
 		}
 		if old := c.man.Skills[fd.Name]; old != nil && !*force && old.Source != src.ID {
-			return fmt.Errorf("skill %q already exists from %s; use --force to replace it or --name to install under another name", fd.Name, old.Source)
+			return zh(fmt.Errorf("skill %q already exists from %s; use --force to replace it or --name to install under another name", fd.Name, old.Source), "已經有一個叫 %s 的 skill，來自 %s。要換掉它請加 --force，或用 --name 換個名字安裝。", fd.Name, old.Source)
 		}
 		probs, err := skill.CheckPortable(fd.Dir)
 		if err != nil {
@@ -144,6 +150,7 @@ func (a *App) cmdInstall(args []string) error {
 	if err := a.save(c, "lss: install "+strings.Join(installed, ", ")); err != nil {
 		return err
 	}
+	a.note(func(r *report) { r.Installed = installed })
 	if c.project != "" {
 		a.printf("Installed %d skill(s). Commit .lss/ and the agent folders to share them with your team.\n", len(installed))
 	} else {
@@ -170,7 +177,7 @@ func (a *App) cmdUpdate(args []string) error {
 	}
 	for _, n := range pos {
 		if c.man.Skills[n] == nil {
-			return fmt.Errorf("unknown skill %q", n)
+			return zh(fmt.Errorf("unknown skill %q", n), "找不到叫 %s 的 skill。", n)
 		}
 	}
 	r, err := a.refreshSkills(c, pos, *check, *allowRisky)
@@ -186,7 +193,7 @@ func (a *App) cmdUpdate(args []string) error {
 		}
 	}
 	if len(r.failures) > 0 {
-		return fmt.Errorf("%d source(s) could not be updated", len(r.failures))
+		return zh(fmt.Errorf("%d source(s) could not be updated", len(r.failures)), "有 %d 個來源沒有更新成功（下載失敗、來源刪掉了 skill，或新版有高風險內容），原因在下面的原文；其他的已照常更新。", len(r.failures))
 	}
 	return nil
 }
@@ -518,4 +525,12 @@ func trunc(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+func choices(found []source.Found) []choice {
+	out := make([]choice, len(found))
+	for i, f := range found {
+		out[i] = choice{f.Name, trunc(f.Description, 140)}
+	}
+	return out
 }

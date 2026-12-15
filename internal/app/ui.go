@@ -6,8 +6,10 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -27,8 +29,14 @@ import (
 	"github.com/letswritetw/lets-skill-sync/internal/target"
 )
 
-//go:embed ui/index.html ui/fonts
+// The interface is a Vue app in web/, built into ui/dist (see web/README.md).
+//
+//go:embed ui/dist
 var uiFiles embed.FS
+
+// uiCSP allows only the interface's own files. Inline style attributes stay
+// allowed because the components set CSS variables through them.
+const uiCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
 
 // uiCommands are the commands the web interface may run.
 var uiCommands = map[string]bool{
@@ -73,19 +81,25 @@ func (s *uiServer) handler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		b, _ := uiFiles.ReadFile("ui/index.html")
+		b, _ := uiFiles.ReadFile("ui/dist/index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+		w.Header().Set("Content-Security-Policy", uiCSP)
 		w.Write(b)
 	})
-	mux.HandleFunc("/fonts/", func(w http.ResponseWriter, r *http.Request) {
-		b, err := uiFiles.ReadFile("ui" + path.Clean(r.URL.Path))
-		if err != nil || !strings.HasSuffix(r.URL.Path, ".woff2") {
+	// built files carry a content hash in their names, so they never go stale
+	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
+		name := "ui/dist" + path.Clean(r.URL.Path)
+		b, err := uiFiles.ReadFile(name)
+		if err != nil || !strings.HasPrefix(name, "ui/dist/assets/") {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "font/woff2")
-		w.Header().Set("Cache-Control", "max-age=86400")
+		if path.Ext(name) == ".woff2" { // not in Go's built-in table
+			w.Header().Set("Content-Type", "font/woff2")
+		} else if t := mime.TypeByExtension(path.Ext(name)); t != "" {
+			w.Header().Set("Content-Type", t)
+		}
+		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
 		w.Write(b)
 	})
 	mux.HandleFunc("/api/state", s.guard(func(w http.ResponseWriter, r *http.Request) {
@@ -141,10 +155,16 @@ func (s *uiServer) handler() http.Handler {
 			defer s.mu.Unlock()
 		}
 		var out bytes.Buffer
-		err := (&App{Out: &out, Err: &out}).Run(req.Args)
-		res := map[string]any{"ok": err == nil, "output": out.String()}
+		rep := &report{}
+		err := (&App{Out: &out, Err: &out, report: rep}).Run(req.Args)
+		res := map[string]any{"ok": err == nil, "output": out.String(), "report": rep}
 		if err != nil {
 			res["error"] = err.Error()
+			res["error_zh"] = chinese(err)
+			var ce *choiceError
+			if errors.As(err, &ce) {
+				res["choices"] = ce.choices
+			}
 		}
 		writeJSON(w, res)
 	}))

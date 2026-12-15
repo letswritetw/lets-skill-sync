@@ -86,7 +86,14 @@ lss 需要 git：macOS 執行 `xcode-select --install`；Windows 執行 `winget 
 lss          # 不加參數就會在瀏覽器打開介面（Windows 也可以直接雙擊 lss.exe）
 ```
 
-介面可以做的事：第一次設定（貼上 GitHub repo 網址）、安裝／更新／移除／固定 skill、查看 SKILL.md 與安全掃描結果、選擇這台要給哪些 agent、推送／拉取、開關自動推送與背景同步、健康檢查。
+介面可以做的事：第一次設定（貼上 GitHub repo 網址）、安裝／更新／移除／固定 skill、查看 SKILL.md 與安全掃描結果、選擇這台要給哪些 agent、推送／拉取、開關自動推送、背景同步與自動更新、健康檢查。
+
+- 安裝的來源裡有好幾個 skill 時，會列出清單讓你勾選要裝哪幾個。
+- 安裝完會告訴你同步到了哪些 agent；有 agent 沒放進去（例如資料夾裡已有同名的 skill）也會說明原因。
+- 打開介面時會在背景檢查 skills 有沒有新版，有新版的會標「有新版」。
+- 指令失敗時，先用正體中文說明原因，再附上英文原文。
+
+介面用 [Balsa UI](https://balsa-ui.com) 的元件寫成，原始碼在 `web/`。
 
 介面只在本機（127.0.0.1）提供，網址帶有每次啟動隨機產生的金鑰，其他網站無法操作它。
 
@@ -128,7 +135,7 @@ lss schedule on
 | `lss` / `lss ui` | 打開操作介面 |
 | `lss init [--repo URL] [--name 名稱] [--mode auto\|link\|copy]` | 建立或 clone hub，註冊這台裝置，偵測已安裝的 agent |
 | `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex] [--allow-risky]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾 |
-| `lss update [名稱...] [--check]` | 從來源更新；同一個 repo 只 clone 一次 |
+| `lss update [名稱...] [--check]` | 從來源更新；同一個 repo 只 clone 一次。`--check` 只檢查不更新 |
 | `lss remove <名稱...>` | 從 hub 移除，並從所有 agent 資料夾清掉 |
 | `lss list` | 列出 skills 與來源、commit |
 | `lss pin / unpin <名稱>` | 固定版本，`update` 會跳過 |
@@ -143,6 +150,7 @@ lss schedule on
 | `lss exclude / include <skill...>` | 某個 skill 不要放在這台裝置 |
 | `lss push [-m 訊息]` / `lss pull` | 與 GitHub 同步 |
 | `lss config auto-push on\|off` | 每次變更後自動推送 |
+| `lss config auto-update daily\|weekly\|12h\|off` | 讓這台電腦在拉取時定期從 GitHub 更新 skills，並推送給其他電腦。整個 hub 只會有一台負責，避免兩台同時更新 |
 | `lss schedule on [--every 30m] \| off \| status` | 背景定時拉取（macOS launchd、Windows 工作排程器、Linux systemd／cron） |
 | `lss status` | hub 與 GitHub 的差距、sync 會改什麼 |
 | `lss devices` | 所有已註冊裝置 |
@@ -200,6 +208,8 @@ git add .lss .claude/skills .github/skills && git commit -m "Add project skills"
 go test ./...                          # 含兩台模擬裝置透過 git 同步的端對端測試
 scripts/build-release.sh v0.1.0        # 打包 6 個平台到 dist/
 ```
+
+操作介面在 `web/`（Vue 3 + Balsa UI），建置結果 commit 在 `internal/app/ui/dist`，所以編譯 lss 不需要 Node。改了介面要執行 `cd web && npm ci && npm run build`，並把 dist 一起 commit（CI 會檢查）。詳見 `web/README.md`。
 
 CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝腳本安裝、測試背景排程。推送 `v*` tag 會自動建立 GitHub Release。
 

@@ -1,0 +1,220 @@
+// The one place that talks to the lss server: state, commands, and the
+// feedback (toasts, output log, prompts) every page shares.
+import { reactive, ref } from "vue";
+import type { ToastItem } from "@/components/ui/ToastViewport.vue";
+
+export interface Skill {
+  name: string;
+  source: string;
+  path?: string;
+  ref?: string;
+  commit?: string;
+  description?: string;
+  pinned: boolean;
+  targets?: string[];
+  excluded: boolean;
+  high: number;
+  medium: number;
+  updated_at?: string;
+  update_to?: string;
+}
+export interface Target {
+  name: string;
+  label: string;
+  path: string;
+  custom: boolean;
+  enabled: boolean;
+  detected: boolean;
+  mode?: string;
+}
+export interface Device {
+  id: string;
+  name: string;
+  os: string;
+  arch?: string;
+  auto_push?: boolean;
+  exclude?: string[];
+  targets?: Record<string, { enabled: boolean }>;
+}
+export interface State {
+  version: string;
+  os: string;
+  initialized: boolean;
+  error?: string;
+  device?: Device;
+  hub?: string;
+  remote?: string;
+  ahead: number;
+  behind: number;
+  pushed: boolean;
+  dirty: boolean;
+  last_sync?: string;
+  schedule: boolean;
+  updates_checked?: string;
+  auto_update?: { device: string; name: string; every: string; mine: boolean };
+  skills: Skill[];
+  targets: Target[];
+  devices: Device[];
+  project?: { root: string; targets: string[]; skills: Skill[] };
+}
+export interface Finding {
+  severity: string;
+  text: string;
+  file: string;
+  line: number;
+  rule: string;
+}
+
+const TOKEN = location.hash.slice(1);
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-LSS-Token": TOKEN, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.json() as Promise<T>;
+}
+
+export const OS: Record<string, string> = { darwin: "macOS", windows: "Windows", linux: "Linux" };
+export const when = (t: string) =>
+  new Date(t).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+export const short = (c?: string) => (c ? c.slice(0, 7) : "");
+export const repoOf = (s: Skill) => (s.source === "local" ? "自己寫的" : s.source.replace(/^github\.com\//, ""));
+
+export const state = ref<State | null>(null);
+export const offline = ref("");
+export const busy = ref<string | null>(null); // label of the running command
+export const checking = ref(false);
+export const toasts = ref<readonly ToastItem[]>([]);
+export const log = reactive({ open: false, title: "", text: "", ok: true, zh: "" });
+export const prompt = reactive({ open: false, title: "", text: "", value: "", ok: "", input: false, resolve: (_: string | null) => {} });
+
+let seq = 0;
+export function toast(title: string, color: ToastItem["color"] = "success", description?: string) {
+  // warnings stay until read; confirmations go away on their own
+  toasts.value = [...toasts.value, { id: `t${++seq}`, title, description, color, variant: "surface", dismissible: true, sticky: color === "warning" }];
+}
+
+export async function refresh() {
+  try {
+    state.value = await api<State>("/api/state");
+  } catch (e) {
+    offline.value = (e as Error).message;
+  }
+}
+
+export interface Choice {
+  name: string;
+  description?: string;
+}
+export interface Report {
+  installed?: string[];
+  synced: boolean;
+  no_agents?: boolean;
+  deployed?: { agents: string[]; dir: string; skills: string[]; changed?: string[]; skipped?: { skill: string; why: string }[]; error?: string }[];
+}
+interface RunResult {
+  ok: boolean;
+  output: string;
+  error?: string;
+  error_zh?: string;
+  choices?: Choice[];
+  report?: Report;
+}
+
+// Commands whose output is the answer: the log stays open after they finish.
+const READS = new Set(["update --check", "doctor", "audit", "status", "sync --dry-run", "list"]);
+
+const agentName = (n: string) => state.value?.targets.find((t) => t.name === n)?.label ?? n;
+
+// deployNotes turns what a sync did into Chinese: where skills arrived and
+// where they could not be placed. With installed skills it speaks about them.
+function deployNotes(r: Report): { ok: string; warn: string[] } {
+  if (!r.synced) return { ok: "", warn: [] };
+  if (r.no_agents) return { ok: "", warn: ["這台電腦沒有開啟任何 agent，skill 只存進 hub。到 Agents 頁打開要用的工具。"] };
+  const warn: string[] = [];
+  const got: string[] = [];
+  for (const d of r.deployed ?? []) {
+    const who = d.agents.map(agentName).join("、");
+    if (d.error) warn.push(`${who}：${d.error}`);
+    for (const sk of d.skipped ?? []) if (!r.installed || r.installed.includes(sk.skill)) warn.push(`${sk.skill} 沒有放進 ${who}：${sk.why}`);
+    const mine = r.installed ? r.installed.filter((n) => d.skills.includes(n) && !d.skipped?.some((x) => x.skill === n)) : d.changed ?? [];
+    if (!d.error && mine.length) got.push(who);
+  }
+  if (r.installed && !got.length && !warn.length) warn.push("這台電腦設定為不使用這些 skill，所以沒有放進任何 agent。");
+  return { ok: got.length ? `已同步到 ${got.join("、")}` : "", warn };
+}
+
+// run executes one lss command. It returns the skills to choose from when
+// the command needs a choice, so the caller can ask instead of failing.
+export async function run(args: string[], label: string, done?: string): Promise<Choice[] | null> {
+  if (busy.value) return null;
+  busy.value = label;
+  let r: RunResult;
+  try {
+    r = await api<RunResult>("/api/run", { args });
+  } catch (e) {
+    r = { ok: false, output: "", error: (e as Error).message };
+  }
+  busy.value = null;
+  await refresh();
+  if (r.choices?.length) return r.choices;
+  const text = (r.output || "").trimEnd() + (r.error ? "\n\n" + r.error : "");
+  const ok = !r.error;
+  Object.assign(log, {
+    title: (ok ? "" : "沒有完成：") + label,
+    text: text || "沒有輸出。",
+    ok,
+    zh: ok ? "" : r.error_zh || "lss 回報了錯誤，下面是英文原文。看不懂的話，可以把它複製給我或到 GitHub 開 issue。",
+  });
+  if (!ok || READS.has(args.join(" "))) {
+    log.open = true;
+    return null;
+  }
+  const notes = deployNotes(r.report ?? { synced: false });
+  toast(done || "完成：" + label, notes.warn.length ? "warning" : "success", [notes.ok, ...notes.warn].filter(Boolean).join("；") || undefined);
+  return null;
+}
+
+export function showLog() {
+  if (log.text) log.open = true;
+}
+
+// ask opens the shared prompt; it resolves to the typed value (or "" for a
+// plain confirmation) and to null when cancelled.
+export function ask(title: string, text: string, ok: string, value: string | null = null): Promise<string | null> {
+  return new Promise((resolve) => {
+    Object.assign(prompt, { open: true, title, text, ok, value: value ?? "", input: value !== null, resolve });
+  });
+}
+
+// checkUpdates looks for newer versions in the background when the last
+// check is older than six hours; it never blocks other commands.
+export async function checkUpdates(force = false) {
+  const st = state.value;
+  if (!st?.initialized || checking.value || !st.skills.some((s) => s.source !== "local" && !s.pinned)) return;
+  const age = st.updates_checked ? Date.now() - new Date(st.updates_checked).getTime() : Infinity;
+  if (!force && age < 6 * 3600e3) return;
+  checking.value = true;
+  try {
+    await api("/api/run", { args: ["update", "--check"] });
+  } catch {
+    /* a failed background check is retried next time */
+  }
+  checking.value = false;
+  await refresh();
+}
+
+const docs = new Map<string, { content: string; findings: Finding[] | null }>();
+// skillDoc returns SKILL.md and its audit findings; cached so reopening a
+// skill shows it at once while a fresh copy loads.
+export function cachedDoc(name: string) {
+  return docs.get(name);
+}
+export async function skillDoc(name: string) {
+  const r = await api<{ content: string; findings: Finding[] | null }>(`/api/skill?name=${encodeURIComponent(name)}&project=0`);
+  docs.set(name, r);
+  return r;
+}

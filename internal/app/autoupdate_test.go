@@ -1,6 +1,9 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -113,5 +116,48 @@ func TestUpdateCheckMarksSkillsInTheInterface(t *testing.T) {
 	mac.ok("update")
 	if u := updateTo(); u["pdf-tools"] != "" {
 		t.Fatalf("still marked after update: %v", u)
+	}
+}
+
+// The interface gets the skills to choose from, a Chinese explanation, and
+// which agents received what, without reading the English output.
+func TestRunReportsChoicesAndDeploys(t *testing.T) {
+	root, _, src := setup(t)
+	d := newDevice(t, root, "d", ".claude")
+	d.ok("init")
+	d.ok("targets", "enable", "claude")
+	s := &uiServer{token: "secret", addr: "127.0.0.1:1"}
+	h := s.handler()
+	runUI := func(args ...string) map[string]any {
+		body, _ := json.Marshal(map[string]any{"args": args})
+		r := httptest.NewRequest("POST", "/api/run", strings.NewReader(string(body)))
+		r.Host = s.addr
+		r.Header.Set("X-LSS-Token", "secret")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var res map[string]any
+		must(t, json.Unmarshal(w.Body.Bytes(), &res))
+		return res
+	}
+
+	res := runUI("install", src)
+	ch, _ := res["choices"].([]any)
+	if res["ok"] == true || len(ch) != 2 || !strings.Contains(res["error_zh"].(string), "2 個 skill") {
+		t.Fatalf("multi-skill install: %v", res)
+	}
+
+	res = runUI("install", src, "--skill", "pdf-tools")
+	rep := res["report"].(map[string]any)
+	if res["ok"] != true || fmt.Sprint(rep["installed"]) != "[pdf-tools]" || rep["synced"] != true {
+		t.Fatalf("install report: %v", res)
+	}
+	dep := rep["deployed"].([]any)[0].(map[string]any)
+	if !strings.Contains(fmt.Sprint(dep["agents"]), "claude") || !strings.Contains(fmt.Sprint(dep["changed"]), "pdf-tools") {
+		t.Fatalf("deployed: %v", dep)
+	}
+
+	res = runUI("update", "nope")
+	if res["error_zh"] != "找不到叫 nope 的 skill。" {
+		t.Fatalf("chinese error: %v", res)
 	}
 }
