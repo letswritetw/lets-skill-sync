@@ -78,6 +78,15 @@ irm https://raw.githubusercontent.com/letswritetw/lets-skill-sync/main/install.p
 
 > **私有 repo 注意**：上面兩行只在這個 repo 公開時能直接用。repo 是 private 的話，先安裝 [GitHub CLI](https://cli.github.com/) 並執行 `gh auth login`，安裝程式下載失敗時會自動改用 `gh` 下載 release。
 
+### 更新 lss 本身
+
+```bash
+lss self-update          # 下載最新版、驗證 SHA-256 後換掉目前的 lss
+lss self-update --check  # 只看有沒有新版
+```
+
+介面打開時也會檢查，有新版會在最上方出現「lss vX 推出了」，按「更新」即可。更新只換掉 lss 程式，hub、skills 和設定都不受影響；換完要重新開一次 lss 才會用新版。用 .pkg 安裝在 macOS 的（`/usr/local/bin` 需要管理員權限），會改成下載新版安裝精靈並幫你打開。重新執行安裝精靈或安裝指令同樣可以升級。
+
 lss 需要 git：macOS 執行 `xcode-select --install`；Windows 執行 `winget install --id Git.Git -e`。GitHub 登入沿用 git 的設定（`gh auth login && gh auth setup-git`、Git Credential Manager 或 macOS 鑰匙圈），lss 本身不存任何 token。
 
 ## 操作介面
@@ -91,6 +100,7 @@ lss          # 不加參數就會在瀏覽器打開介面（Windows 也可以直
 - 安裝的來源裡有好幾個 skill 時，會列出清單讓你勾選要裝哪幾個。
 - 安裝完會告訴你同步到了哪些 agent；有 agent 沒放進去（例如資料夾裡已有同名的 skill）也會說明原因。
 - 打開介面時會在背景檢查 skills 有沒有新版，有新版的會標「有新版」。
+- 打開介面時會檢查 lss 本身有沒有新版，可以直接按「更新」。
 - 指令失敗時，先用正體中文說明原因，再附上英文原文。
 
 介面用 [Balsa UI](https://balsa-ui.com) 的元件寫成，原始碼在 `web/`。
@@ -154,6 +164,7 @@ lss schedule on
 | `lss schedule on [--every 30m] \| off \| status` | 背景定時拉取（macOS launchd、Windows 工作排程器、Linux systemd／cron） |
 | `lss status` | hub 與 GitHub 的差距、sync 會改什麼 |
 | `lss devices` | 所有已註冊裝置 |
+| `lss self-update [--check]` | 更新 lss 本身到 GitHub 上的最新版（先驗證檢查碼） |
 | `lss doctor` | 檢查 git、遠端、symlink 能力、資料夾權限、跨平台檔名問題 |
 
 ## 安全掃描

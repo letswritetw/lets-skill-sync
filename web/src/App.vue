@@ -17,7 +17,7 @@ import Kbd from "@/components/ui/Kbd.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { CommandGroup, CommandItem } from "@/components/ui/command";
 import { balsaTheme } from "@/themes/balsa";
-import { busy, checkUpdates, log, offline, prompt, refresh, run, state, toasts, when } from "@/lss";
+import { busy, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, refresh, run, state, toasts, when } from "@/lss";
 import SetupPage from "@/pages/SetupPage.vue";
 import SkillsPage from "@/pages/SkillsPage.vue";
 import AgentsPage from "@/pages/AgentsPage.vue";
@@ -100,7 +100,10 @@ function answer(ok: boolean) {
 onMounted(async () => {
   await refresh();
   checkUpdates();
+  checkRelease();
 });
+
+const openNotes = (v: string) => window.open(`https://github.com/letswritetw/lets-skill-sync/releases/tag/${v}`, "_blank", "noopener");
 </script>
 
 <template>
@@ -128,6 +131,18 @@ onMounted(async () => {
       </Sidebar>
 
       <main class="w-full min-w-0 flex-1 px-3 py-2 lg:px-10 lg:py-6">
+        <Alert v-if="release && !release.done" id="release" class="mb-4" color="info" :title="`lss ${release.version} 推出了`"
+          :description="`你現在用的是 ${state.version}。更新只換掉 lss 程式本身，hub 裡的 skill 和設定都不受影響。`" persistent>
+          <template #actions>
+            <Button size="sm" :prefix-icon="Download" :disabled="!!busy" @click="updateSelf">更新</Button>
+            <Button variant="outline" size="sm" @click="openNotes(release.version)">看改了什麼</Button>
+            <Button variant="soft" color="neutral" size="sm" @click="skipRelease">略過這一版</Button>
+          </template>
+        </Alert>
+        <Alert v-else-if="release?.done === 'restart'" id="release" class="mb-4" color="success" :title="`已更新到 ${release.version}`"
+          description="這個視窗還在跑舊版。關掉執行 lss 的終端機視窗（或結束 lss），再開一次 lss 就會用新版。" persistent />
+        <Alert v-else-if="release?.done === 'installer'" id="release" class="mb-4" color="success" :title="`已打開 ${release.version} 安裝程式`"
+          description="照著 macOS 安裝程式的步驟裝完，再重新開一次 lss 就會用新版。" persistent />
         <Alert id="sync" class="mb-8" :color="sync.color" :title="sync.title" :description="sync.text" persistent>
           <template v-if="sync.acts.length" #actions>
             <Button v-for="(a, i) in sync.acts" :key="a.label" :variant="i ? 'outline' : 'solid'" size="sm" :prefix-icon="a.icon"

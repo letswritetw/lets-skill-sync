@@ -60,6 +60,9 @@ func (a *App) Run(args []string) error {
 		return nil
 	}
 	cmd, rest := kept[0], kept[1:]
+	if runtime.GOOS == "windows" {
+		cleanOldSelf()
+	}
 	if a.project && !projectOK[cmd] {
 		return fmt.Errorf("%w: `lss %s` does not work with -p", ErrUsage, cmd)
 	}
@@ -113,6 +116,8 @@ func (a *App) Run(args []string) error {
 		return a.cmdSchedule(rest)
 	case "ui":
 		return a.cmdUI(rest)
+	case "self-update":
+		return a.cmdSelfUpdate(rest)
 	case "version", "--version", "-v":
 		a.printf("lss %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 		return nil
@@ -160,6 +165,10 @@ Devices (GitHub)
 Project skills (travel with a code repo; add -p to most commands)
   lss init -p [--target claude,codex]                  create .lss/ in the current repo
   lss install -p <source>, lss sync -p, lss list -p ...
+
+This program
+  lss self-update [--check]                            download and install the newest lss release
+  lss version
 
 Interface
   lss  or  lss ui                                      open the web interface in your browser
@@ -335,6 +344,7 @@ var readOnly = map[string]bool{
 	"list": true, "ls": true, "status": true, "st": true, "devices": true, "device": true,
 	"doctor": true, "audit": true, "version": true, "--version": true, "-v": true,
 	"help": true, "--help": true, "-h": true, "ui": true,
+	"self-update": true, // replaces the program, never touches the hub
 }
 
 // lockWait is how long a command waits for another lss process to finish.

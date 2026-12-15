@@ -113,6 +113,8 @@ export interface Report {
   installed?: string[];
   synced: boolean;
   no_agents?: boolean;
+  latest?: { version: string; newer: boolean };
+  installer?: boolean;
   deployed?: { agents: string[]; dir: string; skills: string[]; changed?: string[]; skipped?: { skill: string; why: string }[]; error?: string }[];
 }
 interface RunResult {
@@ -205,6 +207,53 @@ export async function checkUpdates(force = false) {
   }
   checking.value = false;
   await refresh();
+}
+
+// release is the newest lss on GitHub when it is newer than this one;
+// done says what happened after the user pressed 更新.
+export const release = ref<{ version: string; done?: "restart" | "installer" } | null>(null);
+const SKIP = "lss-skip-release";
+
+// checkRelease asks GitHub once per page load whether a newer lss exists.
+export async function checkRelease() {
+  try {
+    const r = await api<RunResult>("/api/run", { args: ["self-update", "--check"] });
+    const v = r.report?.latest;
+    if (v?.newer && localStorage.getItem(SKIP) !== v.version) release.value = { version: v.version };
+  } catch {
+    /* offline: say nothing */
+  }
+}
+
+export function skipRelease() {
+  if (release.value) localStorage.setItem(SKIP, release.value.version);
+  release.value = null;
+}
+
+// updateSelf replaces the lss program. The running interface stays on the
+// old version until lss is started again, so the banner says so.
+export async function updateSelf() {
+  const v = release.value;
+  if (!v || busy.value) return;
+  busy.value = `更新 lss 到 ${v.version}`;
+  let r: RunResult;
+  try {
+    r = await api<RunResult>("/api/run", { args: ["self-update"] });
+  } catch (e) {
+    r = { ok: false, output: "", error: (e as Error).message };
+  }
+  busy.value = null;
+  if (r.ok) {
+    release.value = { version: v.version, done: r.report?.installer ? "installer" : "restart" };
+    return;
+  }
+  Object.assign(log, {
+    open: true,
+    title: "沒有完成：更新 lss",
+    text: ((r.output || "").trimEnd() + "\n\n" + (r.error ?? "")).trim(),
+    ok: false,
+    zh: r.error_zh || "更新失敗，原本的 lss 沒有變動。可以改用 GitHub Releases 頁的安裝檔重裝新版。",
+  });
 }
 
 const docs = new Map<string, { content: string; findings: Finding[] | null }>();

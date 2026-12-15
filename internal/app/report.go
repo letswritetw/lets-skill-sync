@@ -76,10 +76,12 @@ type skip struct {
 
 // report collects what a command did, for the interface.
 type report struct {
-	Installed []string   `json:"installed,omitempty"`
-	Synced    bool       `json:"synced"` // a sync ran (it may have had nothing to do)
-	NoAgents  bool       `json:"no_agents,omitempty"`
-	Deployed  []deployed `json:"deployed,omitempty"`
+	Installed []string    `json:"installed,omitempty"`
+	Synced    bool        `json:"synced"` // a sync ran (it may have had nothing to do)
+	NoAgents  bool        `json:"no_agents,omitempty"`
+	Deployed  []deployed  `json:"deployed,omitempty"`
+	Latest    *latestInfo `json:"latest,omitempty"`    // self-update: newest release
+	Installer bool        `json:"installer,omitempty"` // self-update opened the macOS installer
 }
 
 func (a *App) note(fn func(r *report)) {

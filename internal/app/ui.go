@@ -44,6 +44,7 @@ var uiCommands = map[string]bool{
 	"push": true, "pull": true, "targets": true, "exclude": true, "include": true,
 	"pin": true, "unpin": true, "new": true, "import": true, "audit": true,
 	"doctor": true, "status": true, "config": true, "schedule": true, "list": true,
+	"self-update": true,
 }
 
 func (a *App) cmdUI(args []string) error {
@@ -150,7 +151,7 @@ func (s *uiServer) handler() http.Handler {
 		}
 		// the background update check only reads, and may take a while:
 		// let the user keep working while it runs
-		if !(len(req.Args) == 2 && req.Args[0] == "update" && req.Args[1] == "--check") {
+		if !(len(req.Args) == 2 && (req.Args[0] == "update" || req.Args[0] == "self-update") && req.Args[1] == "--check") {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 		}
