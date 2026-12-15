@@ -179,3 +179,7 @@ scripts/build-release.sh v0.1.0        # 打包 6 個平台到 dist/
 ```
 
 CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝腳本安裝、測試背景排程。推送 `v*` tag 會自動建立 GitHub Release。
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。專案內附的 `.lss/skills/` 等第三方 skill 依其各自授權。
