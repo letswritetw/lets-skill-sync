@@ -39,21 +39,26 @@ hub/
 
 ## 安裝
 
-### 方法一：下載後雙擊（不用打指令）
+### 方法一：安裝精靈（推薦）
 
-到 [Releases 最新版](https://github.com/letswritetw/lets-skill-sync/releases/latest) 下載：
+到 [Releases 最新版](https://github.com/letswritetw/lets-skill-sync/releases/latest) 下載，雙擊後照畫面按「繼續／下一步」：
 
-| 系統 | 下載 | 怎麼做 |
+| 系統 | 下載 | 裝好之後 |
 |---|---|---|
-| Windows 11 | `install-lss-windows.cmd` | 雙擊。會開一個黑色視窗跑完安裝，然後自動用瀏覽器打開 lss。 |
-| macOS | `install-lss-macos.zip` | 雙擊解壓縮，再雙擊 `install-lss-macos.command`。會開「終端機」跑完安裝，然後自動打開 lss。 |
+| macOS（M 系列和 Intel 都適用） | `lss-macos.pkg` | 「應用程式」裡會有 **Lets Skill Sync**，點它就打開介面；終端機也能直接打 `lss` |
+| Windows 11 | `lss-windows-x64.msi`（ARM 電腦用 `lss-windows-arm64.msi`） | 「開始」選單會有 **lets-skill-sync**；精靈最後一頁勾選「Open lets-skill-sync now」會直接打開 |
 
-第一次打開時系統可能會擋，因為這兩個檔案沒有經過 Apple／Microsoft 的付費簽章：
+Windows 版裝在你自己的帳號底下，不需要系統管理員權限。Mac 版會要你輸入一次電腦密碼，因為要放到 `/usr/local/bin`。
 
-- **Windows**：如果出現「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」。
-- **macOS**：如果出現「無法打開／無法驗證開發者」，到「系統設定 → 隱私權與安全性」往下捲，按「強制打開」，再雙擊一次。
+第一次打開時系統可能會擋，因為安裝檔沒有經過 Apple／Microsoft 的付費簽章：
 
-雙擊檔案做的事和下面的一行指令完全一樣（下載、驗證 SHA-256、加入 PATH），只是幫你把指令包起來。
+- **Windows**：出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」。
+- **macOS**：出現「無法打開」時，到「系統設定 → 隱私權與安全性」往下捲，按「強制打開」，再雙擊一次。
+
+移除：Windows 到「設定 → 應用程式」移除 lets-skill-sync；macOS 在終端機執行
+`sudo rm /usr/local/bin/lss && sudo rm -rf "/Applications/Lets Skill Sync.app" && sudo pkgutil --forget tw.letswrite.lss`。
+
+不想用安裝精靈的話，同一頁也有 `install-lss-windows.cmd` 和 `install-lss-macos.zip`（解壓後雙擊 `.command`），雙擊就會跑下面的一行指令。
 
 ### 方法二：貼一行指令
 
@@ -200,7 +205,7 @@ CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝
 
 ## 發佈新版本
 
-把 `VERSION` 檔改成新版號（例如 `v0.2.0`）並合併到 main，GitHub Actions 會自動建立同名標籤、跑測試、編譯 6 個平台的執行檔和雙擊安裝檔，發佈成 Release。也可以直接推 `v*` 標籤。
+把 `VERSION` 檔改成新版號（例如 `v0.2.0`）並合併到 main，GitHub Actions 會自動建立同名標籤、跑測試、編譯 6 個平台的執行檔、Mac 的 .pkg、Windows 的 .msi 和雙擊安裝檔，發佈成 Release。也可以直接推 `v*` 標籤。
 
 ## 授權
 
