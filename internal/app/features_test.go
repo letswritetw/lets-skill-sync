@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/letswritetw/lets-skill-sync/internal/paths"
 )
 
 func TestRiskySkillIsBlocked(t *testing.T) {
@@ -158,4 +161,27 @@ func TestUIGuardsAndRuns(t *testing.T) {
 		t.Fatal("foreign Host accepted")
 	}
 	_ = http.StatusOK
+}
+
+func TestCommandWaitsForLock(t *testing.T) {
+	root, _, _ := setup(t)
+	d := newDevice(t, root, "d", ".claude")
+	d.ok("init")
+	h, _ := paths.Home()
+	p := filepath.Join(h, "lss.lock")
+	must(t, os.WriteFile(p, []byte("1\n"), 0o644))
+	go func() { time.Sleep(400 * time.Millisecond); os.Remove(p) }()
+	start := time.Now()
+	d.ok("new", "after-wait")
+	if time.Since(start) < 300*time.Millisecond {
+		t.Fatal("did not wait for the lock")
+	}
+	old := lockWait
+	lockWait = 300 * time.Millisecond
+	defer func() { lockWait = old }()
+	must(t, os.WriteFile(p, []byte("1\n"), 0o644))
+	if _, err := d.run("new", "blocked"); err == nil || !strings.Contains(err.Error(), "still running") {
+		t.Fatalf("expected a lock error, got %v", err)
+	}
+	os.Remove(p)
 }

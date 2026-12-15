@@ -42,6 +42,7 @@ pkgbuild --root "$root" --component-plist "$work/components.plist" \
 mkdir -p "$work/res"
 cp "$here/../../LICENSE" "$work/res/LICENSE.txt"
 sed "s/@VERSION@/$VERSION/g" "$here/distribution.xml" > "$work/distribution.xml"
+mkdir -p "$(dirname "$OUT")"
 productbuild --distribution "$work/distribution.xml" --resources "$work/res" \
   --package-path "$work" "$OUT"
 echo "built $OUT"

@@ -62,7 +62,7 @@ func (a *App) Run(args []string) error {
 		return fmt.Errorf("%w: `lss %s` does not work with -p", ErrUsage, cmd)
 	}
 	if !readOnly[cmd] {
-		unlock, err := lock()
+		unlock, err := lock(func() { fmt.Fprintln(a.Err, "Waiting for another lss command (maybe a background pull) to finish...") })
 		if err != nil {
 			return err
 		}
@@ -307,10 +307,15 @@ var readOnly = map[string]bool{
 	"help": true, "--help": true, "-h": true, "ui": true,
 }
 
+// lockWait is how long a command waits for another lss process to finish.
+var lockWait = 60 * time.Second
+
 // lock makes sure two lss processes (say, a scheduled pull and an install)
-// never change the hub at the same time. A lock older than 10 minutes is
+// never change the hub at the same time. A command that finds the lock taken
+// waits for it (calling waiting once), so turning on background sync and
+// running a command right away does not fail. A lock older than 10 minutes is
 // treated as left over from a crash.
-func lock() (func(), error) {
+func lock(waiting func()) (func(), error) {
 	h, err := paths.Home()
 	if err != nil {
 		return nil, err
@@ -319,21 +324,27 @@ func lock() (func(), error) {
 		return nil, err
 	}
 	p := filepath.Join(h, "lss.lock")
-	for i := 0; i < 2; i++ {
+	deadline := time.Now().Add(lockWait)
+	for told := false; ; {
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
 			fmt.Fprintf(f, "%d\n", os.Getpid())
 			f.Close()
 			return func() { os.Remove(p) }, nil
 		}
-		fi, serr := os.Stat(p)
-		if serr == nil && time.Since(fi.ModTime()) > 10*time.Minute {
+		if fi, serr := os.Stat(p); serr == nil && time.Since(fi.ModTime()) > 10*time.Minute {
 			os.Remove(p)
 			continue
 		}
-		break
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("another lss command is still running (lock file %s); try again shortly", p)
+		}
+		if !told && waiting != nil {
+			waiting()
+			told = true
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
-	return nil, fmt.Errorf("another lss command is running (lock file %s); try again shortly", p)
 }
 
 // parse parses flags that may appear before, between or after positional
