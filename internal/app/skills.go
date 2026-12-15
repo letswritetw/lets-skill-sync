@@ -29,6 +29,7 @@ func (a *App) cmdInstall(args []string) error {
 	targets := fs.String("target", "", "only deploy to these agents (comma-separated); default all")
 	force := fs.Bool("force", false, "overwrite a skill of the same name from another source")
 	noSync := fs.Bool("no-sync", false, "do not deploy after installing")
+	allowRisky := fs.Bool("allow-risky", false, "install even with high-risk audit findings")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -41,7 +42,7 @@ func (a *App) cmdInstall(args []string) error {
 			return fmt.Errorf("%w: unknown target %q (known: %s)", ErrUsage, t, strings.Join(target.Names(), ", "))
 		}
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -114,6 +115,9 @@ func (a *App) cmdInstall(args []string) error {
 		for _, p := range probs {
 			a.printf("  warning: %s/%s %s\n", fd.Name, p.Path, p.Reason)
 		}
+		if err := a.checkSkill(fd.Name, fd.Dir, *allowRisky); err != nil {
+			return err
+		}
 		if err := fsutil.ReplaceDir(fd.Dir, c.hub.SkillPath(fd.Name), hubSkip); err != nil {
 			return err
 		}
@@ -137,7 +141,7 @@ func (a *App) cmdInstall(args []string) error {
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
-	if err := c.commit("lss: install " + strings.Join(installed, ", ")); err != nil {
+	if err := a.save(c, "lss: install "+strings.Join(installed, ", ")); err != nil {
 		return err
 	}
 	a.printf("Installed %d skill(s). Run `lss push` to share with your other devices.\n", len(installed))
@@ -151,11 +155,12 @@ func (a *App) cmdUpdate(args []string) error {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	check := fs.Bool("check", false, "only report which skills have updates")
 	noSync := fs.Bool("no-sync", false, "do not deploy after updating")
+	allowRisky := fs.Bool("allow-risky", false, "apply updates even with high-risk audit findings")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -224,6 +229,10 @@ func (a *App) cmdUpdate(args []string) error {
 				updated = append(updated, name)
 				continue
 			}
+			if err := a.checkSkill(name, dir, *allowRisky); err != nil {
+				failures = append(failures, err.Error())
+				continue
+			}
 			if err := fsutil.ReplaceDir(dir, c.hub.SkillPath(name), hubSkip); err != nil {
 				f.Close()
 				return err
@@ -252,7 +261,7 @@ func (a *App) cmdUpdate(args []string) error {
 	if len(updated) > 0 {
 		msg = "lss: update " + strings.Join(updated, ", ")
 	}
-	if err := c.commit(msg); err != nil {
+	if err := a.save(c, msg); err != nil {
 		return err
 	}
 	a.printf("%d skill(s) updated\n", len(updated))
@@ -277,7 +286,7 @@ func (a *App) cmdRemove(args []string) error {
 	if len(pos) == 0 {
 		return fmt.Errorf("%w: lss remove <name...>", ErrUsage)
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -299,7 +308,7 @@ func (a *App) cmdRemove(args []string) error {
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
-	if err := c.commit("lss: remove " + strings.Join(pos, ", ")); err != nil {
+	if err := a.save(c, "lss: remove "+strings.Join(pos, ", ")); err != nil {
 		return err
 	}
 	if *noSync {
@@ -309,7 +318,7 @@ func (a *App) cmdRemove(args []string) error {
 }
 
 func (a *App) cmdList(args []string) error {
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -354,7 +363,7 @@ func (a *App) cmdPin(cmd string, args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: lss %s <name...>", ErrUsage, cmd)
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -368,14 +377,14 @@ func (a *App) cmdPin(cmd string, args []string) error {
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
-	return c.commit("lss: " + cmd + " " + strings.Join(args, ", "))
+	return a.save(c, "lss: "+cmd+" "+strings.Join(args, ", "))
 }
 
 func (a *App) cmdExclude(cmd string, args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: lss %s <skill...>", ErrUsage, cmd)
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -398,7 +407,7 @@ func (a *App) cmdExclude(cmd string, args []string) error {
 	if err := c.hub.SaveDevice(c.dev); err != nil {
 		return err
 	}
-	if err := c.commit(fmt.Sprintf("lss: %s %s on %s", cmd, strings.Join(args, ", "), c.dev.Name)); err != nil {
+	if err := a.save(c, fmt.Sprintf("lss: %s %s on %s", cmd, strings.Join(args, ", "), c.dev.Name)); err != nil {
 		return err
 	}
 	return a.syncDevice(c, syncOpts{quiet: true})
@@ -412,7 +421,7 @@ func (a *App) cmdNew(args []string) error {
 	if err := skill.ValidName(name); err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -431,7 +440,7 @@ func (a *App) cmdNew(args []string) error {
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
-	if err := c.commit("lss: new skill " + name); err != nil {
+	if err := a.save(c, "lss: new skill "+name); err != nil {
 		return err
 	}
 	a.printf("Created %s\nEdit it, then `lss push`. (With link mode, edits show up in your agents right away.)\n", filepath.Join(dir, skill.FileName))

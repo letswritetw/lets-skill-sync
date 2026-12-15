@@ -18,4 +18,64 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -count=1 ./...
-      - run: go build -o lss-bin ./cmd/lss
+
+  # Install from locally built release archives with the real installers,
+  # then exercise background sync with each OS's own scheduler.
+  install-smoke-unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/build-release.sh v0.0.0-ci
+      - run: LSS_DOWNLOAD_BASE="file://$PWD/dist" sh install.sh
+      - name: smoke
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          lss version
+          lss init --name ci
+          lss new hello
+          test -e "$HOME/.lss/hub/skills/hello/SKILL.md"
+          lss schedule on --every 15m || echo "::warning::scheduler not available on this runner"
+          lss schedule status
+          lss schedule off
+
+  install-smoke-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          go build -ldflags "-X github.com/letswritetw/lets-skill-sync/internal/app.Version=v0.0.0-ci" -o dist/lss.exe ./cmd/lss
+          Compress-Archive dist/lss.exe dist/lss_windows_amd64.zip
+          $h = (Get-FileHash dist/lss_windows_amd64.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  lss_windows_amd64.zip" | Set-Content dist/checksums.txt
+          Remove-Item dist/lss.exe
+      - name: install with install.ps1
+        shell: powershell
+        run: |
+          $env:LSS_DOWNLOAD_BASE = "file:///" + ((Resolve-Path dist).Path -replace '\\','/')
+          ./install.ps1
+      - name: smoke
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\lss\lss.exe"
+          & $exe version
+          New-Item -ItemType Directory (Join-Path $HOME ".claude") -Force | Out-Null
+          & $exe init --name ci; if ($LASTEXITCODE) { exit 1 }
+          & $exe new hello; if ($LASTEXITCODE) { exit 1 }
+          $link = Get-Item (Join-Path $HOME ".claude\skills\hello")
+          "deployed as: $($link.LinkType)"
+          & $exe schedule on --every 15m; if ($LASTEXITCODE) { exit 1 }
+          schtasks /Query /TN "lets-skill-sync pull"; if ($LASTEXITCODE) { exit 1 }
+          & $exe schedule off; if ($LASTEXITCODE) { exit 1 }

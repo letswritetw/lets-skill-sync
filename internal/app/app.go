@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/letswritetw/lets-skill-sync/internal/gitx"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
@@ -27,6 +28,9 @@ var Version = "dev"
 type App struct {
 	Out io.Writer
 	Err io.Writer
+	// project is set by -p/--project: work on the current repo's
+	// .lss/ folder and its project-level agent folders instead of the hub.
+	project bool
 }
 
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }
@@ -37,10 +41,33 @@ var ErrUsage = errors.New("usage")
 // Run dispatches a command line (without the program name).
 func (a *App) Run(args []string) error {
 	if len(args) == 0 {
+		// No arguments (or a double-click on Windows): open the interface.
+		a.printf("Opening the lss interface in your browser. Run `lss help` for the command-line commands.\n")
+		return a.cmdUI(nil)
+	}
+	var kept []string
+	for _, x := range args {
+		if x == "-p" || x == "--project" {
+			a.project = true
+			continue
+		}
+		kept = append(kept, x)
+	}
+	if len(kept) == 0 {
 		a.usage()
 		return nil
 	}
-	cmd, rest := args[0], args[1:]
+	cmd, rest := kept[0], kept[1:]
+	if a.project && !projectOK[cmd] {
+		return fmt.Errorf("%w: `lss %s` does not work with -p", ErrUsage, cmd)
+	}
+	if !readOnly[cmd] {
+		unlock, err := lock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	switch cmd {
 	case "init":
 		return a.cmdInit(rest)
@@ -72,6 +99,16 @@ func (a *App) Run(args []string) error {
 		return a.cmdNew(rest)
 	case "doctor":
 		return a.cmdDoctor(rest)
+	case "import":
+		return a.cmdImport(rest)
+	case "audit":
+		return a.cmdAudit(rest)
+	case "config":
+		return a.cmdConfig(rest)
+	case "schedule":
+		return a.cmdSchedule(rest)
+	case "ui":
+		return a.cmdUI(rest)
 	case "version", "--version", "-v":
 		a.printf("lss %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 		return nil
@@ -96,6 +133,8 @@ Skills
   lss remove <name...>                                 delete skills from the hub
   lss list                                             show skills and where they came from
   lss pin|unpin <name>                                 freeze a skill at its current commit
+  lss import [--dry-run]                               adopt skills already in your agents' folders
+  lss audit [name...]                                  scan skills for risky commands and hidden text
 
 Agents on this device
   lss targets                                          list agents and whether they receive skills
@@ -110,6 +149,15 @@ Devices (GitHub)
   lss pull                                             pull the hub and sync
   lss status                                           hub vs GitHub, and what sync would change
   lss devices                                          list registered devices
+  lss config [auto-push on|off]                        push automatically after every change
+  lss schedule on [--every 30m] | off | status         pull and sync in the background
+
+Project skills (travel with a code repo; add -p to most commands)
+  lss init -p [--target claude,codex]                  create .lss/ in the current repo
+  lss install -p <source>, lss sync -p, lss list -p ...
+
+Interface
+  lss  or  lss ui                                      open the web interface in your browser
 
 Environment: LSS_HOME (default ~/.lss)
 `)
@@ -174,14 +222,18 @@ func newDeviceID(name string) string {
 
 // ctx is the opened hub plus this device's settings.
 type ctx struct {
-	hub    hub.Hub
-	man    *hub.Manifest
-	dev    *hub.Device
-	state  *localState
-	hasDev bool
+	hub     hub.Hub
+	man     *hub.Manifest
+	dev     *hub.Device
+	state   *localState
+	hasDev  bool
+	project string // project root in project mode
 }
 
-func open() (*ctx, error) {
+func (a *App) open() (*ctx, error) {
+	if a.project {
+		return openProject()
+	}
 	dir, err := paths.HubDir()
 	if err != nil {
 		return nil, err
@@ -213,8 +265,10 @@ func open() (*ctx, error) {
 }
 
 // commit stages everything in the hub and commits if anything changed.
+// In project mode it does nothing: the project's own git history belongs
+// to the user.
 func (c *ctx) commit(msg string) error {
-	if !gitx.IsRepo(c.hub.Dir) {
+	if c.project != "" || !gitx.IsRepo(c.hub.Dir) {
 		return nil
 	}
 	if _, err := gitx.Run(c.hub.Dir, "add", "-A"); err != nil {
@@ -229,6 +283,57 @@ func (c *ctx) commit(msg string) error {
 	}
 	_, err = gitx.Run(c.hub.Dir, "commit", "-q", "-m", msg+"\n\nlss-device: "+c.dev.ID)
 	return err
+}
+
+// save commits a change and, when this device has auto-push on, pushes it.
+// A failed auto-push only warns: the change is safe in the local hub.
+func (a *App) save(c *ctx, msg string) error {
+	if err := c.commit(msg); err != nil {
+		return err
+	}
+	if c.project != "" || !c.dev.AutoPush || !gitx.HasRemote(c.hub.Dir) {
+		return nil
+	}
+	if err := a.pushHub(c, false); err != nil {
+		a.printf("warning: auto-push failed, run `lss push` later: %s\n", firstLine(err.Error()))
+	}
+	return nil
+}
+
+// readOnly commands do not take the lock.
+var readOnly = map[string]bool{
+	"list": true, "ls": true, "status": true, "st": true, "devices": true, "device": true,
+	"doctor": true, "audit": true, "version": true, "--version": true, "-v": true,
+	"help": true, "--help": true, "-h": true, "ui": true,
+}
+
+// lock makes sure two lss processes (say, a scheduled pull and an install)
+// never change the hub at the same time. A lock older than 10 minutes is
+// treated as left over from a crash.
+func lock() (func(), error) {
+	h, err := paths.Home()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(h, 0o755); err != nil {
+		return nil, err
+	}
+	p := filepath.Join(h, "lss.lock")
+	for i := 0; i < 2; i++ {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "%d\n", os.Getpid())
+			f.Close()
+			return func() { os.Remove(p) }, nil
+		}
+		fi, serr := os.Stat(p)
+		if serr == nil && time.Since(fi.ModTime()) > 10*time.Minute {
+			os.Remove(p)
+			continue
+		}
+		break
+	}
+	return nil, fmt.Errorf("another lss command is running (lock file %s); try again shortly", p)
 }
 
 // parse parses flags that may appear before, between or after positional

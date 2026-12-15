@@ -1,0 +1,303 @@
+package app
+
+import (
+	"bytes"
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/letswritetw/lets-skill-sync/internal/audit"
+	"github.com/letswritetw/lets-skill-sync/internal/gitx"
+	"github.com/letswritetw/lets-skill-sync/internal/hub"
+	"github.com/letswritetw/lets-skill-sync/internal/schedule"
+	"github.com/letswritetw/lets-skill-sync/internal/skill"
+	"github.com/letswritetw/lets-skill-sync/internal/target"
+)
+
+//go:embed ui/index.html
+var uiFiles embed.FS
+
+// uiCommands are the commands the web interface may run.
+var uiCommands = map[string]bool{
+	"init": true, "install": true, "update": true, "remove": true, "sync": true,
+	"push": true, "pull": true, "targets": true, "exclude": true, "include": true,
+	"pin": true, "unpin": true, "new": true, "import": true, "audit": true,
+	"doctor": true, "status": true, "config": true, "schedule": true, "list": true,
+}
+
+func (a *App) cmdUI(args []string) error {
+	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
+	port := fs.Int("port", 0, "port to listen on (default: a free one)")
+	noOpen := fs.Bool("no-open", false, "do not open a browser")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	if err != nil {
+		return err
+	}
+	tok := make([]byte, 16)
+	rand.Read(tok)
+	srv := &uiServer{token: hex.EncodeToString(tok), addr: ln.Addr().String()}
+	url := "http://" + srv.addr + "/#" + srv.token
+	a.printf("lss interface: %s\n(Ctrl+C to stop)\n", url)
+	if !*noOpen {
+		openBrowser(url)
+	}
+	return http.Serve(ln, srv.handler())
+}
+
+type uiServer struct {
+	token string
+	addr  string
+	mu    sync.Mutex
+}
+
+func (s *uiServer) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		b, _ := uiFiles.ReadFile("ui/index.html")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+		w.Write(b)
+	})
+	mux.HandleFunc("/api/state", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		writeJSON(w, buildState())
+	}))
+	mux.HandleFunc("/api/skill", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		project := r.URL.Query().Get("project") == "1"
+		if skill.ValidName(name) != nil {
+			http.Error(w, "bad name", 400)
+			return
+		}
+		a := &App{project: project}
+		c, err := a.open()
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		b, err := os.ReadFile(filepath.Join(c.hub.SkillPath(name), skill.FileName))
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		fs, _ := audit.Dir(c.hub.SkillPath(name))
+		writeJSON(w, map[string]any{"content": string(b), "findings": fs})
+	}))
+	mux.HandleFunc("/api/run", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		var req struct {
+			Args []string `json:"args"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil || len(req.Args) == 0 {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		first := req.Args[0]
+		if first == "-p" && len(req.Args) > 1 {
+			first = req.Args[1]
+		}
+		if !uiCommands[first] {
+			http.Error(w, "command not allowed", 403)
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var out bytes.Buffer
+		err := (&App{Out: &out, Err: &out}).Run(req.Args)
+		res := map[string]any{"ok": err == nil, "output": out.String()}
+		if err != nil {
+			res["error"] = err.Error()
+		}
+		writeJSON(w, res)
+	}))
+	return mux
+}
+
+// guard rejects requests without the session token or with a foreign Host
+// header, so other web pages (or DNS-rebinding tricks) cannot drive lss.
+func (s *uiServer) guard(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if host != s.addr && host != strings.Replace(s.addr, "127.0.0.1", "localhost", 1) {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		if r.Header.Get("X-LSS-Token") != s.token {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		h(w, r)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+// ---- state for the interface ----
+
+type uiSkill struct {
+	Name        string   `json:"name"`
+	Source      string   `json:"source"`
+	Path        string   `json:"path,omitempty"`
+	Ref         string   `json:"ref,omitempty"`
+	Commit      string   `json:"commit,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Pinned      bool     `json:"pinned"`
+	Targets     []string `json:"targets,omitempty"`
+	Excluded    bool     `json:"excluded"`
+	High        int      `json:"high"`
+	Medium      int      `json:"medium"`
+	UpdatedAt   string   `json:"updated_at,omitempty"`
+}
+
+type uiTarget struct {
+	Name     string `json:"name"`
+	Label    string `json:"label"`
+	Path     string `json:"path"`
+	Custom   bool   `json:"custom"`
+	Enabled  bool   `json:"enabled"`
+	Detected bool   `json:"detected"`
+	Mode     string `json:"mode,omitempty"`
+}
+
+type uiState struct {
+	Version     string        `json:"version"`
+	OS          string        `json:"os"`
+	Initialized bool          `json:"initialized"`
+	Error       string        `json:"error,omitempty"`
+	Device      *hub.Device   `json:"device,omitempty"`
+	Hub         string        `json:"hub,omitempty"`
+	Remote      string        `json:"remote,omitempty"`
+	Ahead       int           `json:"ahead"`
+	Behind      int           `json:"behind"`
+	Pushed      bool          `json:"pushed"`
+	Dirty       bool          `json:"dirty"`
+	LastSync    string        `json:"last_sync,omitempty"`
+	Schedule    bool          `json:"schedule"`
+	Skills      []uiSkill     `json:"skills"`
+	Targets     []uiTarget    `json:"targets"`
+	Devices     []*hub.Device `json:"devices"`
+	Project     *uiProject    `json:"project,omitempty"`
+}
+
+type uiProject struct {
+	Root    string    `json:"root"`
+	Targets []string  `json:"targets"`
+	Skills  []uiSkill `json:"skills"`
+}
+
+func skillsOf(c *ctx) []uiSkill {
+	names, _ := c.hub.SkillNames()
+	out := []uiSkill{}
+	for _, n := range names {
+		s := uiSkill{Name: n, Source: "local"}
+		if info := c.man.Skills[n]; info != nil {
+			s.Source, s.Path, s.Ref, s.Commit = info.Source, info.Path, info.Ref, info.Commit
+			s.Description, s.Pinned, s.Targets, s.UpdatedAt = info.Description, info.Pinned, info.Targets, info.UpdatedAt
+		}
+		if s.Description == "" {
+			if m, err := skill.ReadMeta(c.hub.SkillPath(n)); err == nil {
+				s.Description = m.Description
+			}
+		}
+		s.Excluded = contains(c.dev.Exclude, n)
+		if fs, err := audit.Dir(c.hub.SkillPath(n)); err == nil {
+			s.High, s.Medium = audit.Count(fs)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func buildState() *uiState {
+	st := &uiState{Version: Version, OS: runtime.GOOS, Skills: []uiSkill{}, Targets: []uiTarget{}, Devices: []*hub.Device{}}
+	if pc, err := openProject(); err == nil {
+		st.Project = &uiProject{Root: pc.project, Targets: pc.man.Targets, Skills: skillsOf(pc)}
+	}
+	c, err := (&App{}).open()
+	if err != nil {
+		st.Error = err.Error()
+		return st
+	}
+	st.Initialized = true
+	st.Device = c.dev
+	st.Hub = c.hub.Dir
+	st.LastSync = c.state.LastSync
+	st.Skills = skillsOf(c)
+	for _, t := range target.Builtin {
+		dt := c.dev.Targets[t.Name]
+		ut := uiTarget{Name: t.Name, Label: t.Label, Path: t.SkillsPath(runtime.GOOS), Detected: t.Detected()}
+		if dt != nil {
+			ut.Enabled, ut.Mode = dt.Enabled, dt.Mode
+			if dt.Path != "" {
+				ut.Path, ut.Custom = dt.Path, true
+			}
+		}
+		st.Targets = append(st.Targets, ut)
+	}
+	if devs, err := c.hub.Devices(); err == nil {
+		st.Devices = devs
+	}
+	dir := c.hub.Dir
+	if gitx.HasRemote(dir) {
+		st.Remote, _ = gitx.Run(dir, "remote", "get-url", "origin")
+		st.Remote = redact(st.Remote)
+		if gitx.HasUpstream(dir) {
+			st.Pushed = true
+			st.Ahead, st.Behind, _ = gitx.AheadBehind(dir)
+		}
+	}
+	st.Dirty, _ = gitx.Dirty(dir)
+	if spec, err := (&App{}).scheduleSpec(30*time.Minute, true); err == nil {
+		st.Schedule = schedule.Installed(spec)
+	}
+	return st
+}
+
+// redact hides a token embedded in a remote URL (https://user:token@host).
+func redact(u string) string {
+	if i := strings.Index(u, "://"); i >= 0 {
+		if j := strings.Index(u[i+3:], "@"); j >= 0 && !strings.Contains(u[i+3:i+3+j], "/") {
+			return u[:i+3] + "***@" + u[i+3+j+1:]
+		}
+	}
+	return u
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	cmd.Start()
+}

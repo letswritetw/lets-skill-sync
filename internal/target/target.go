@@ -11,10 +11,11 @@ import (
 // Target is one agent's global skills folder.
 // Paths are portable ("~/..."), expanded per device.
 type Target struct {
-	Name   string
-	Label  string
-	Skills string // global skills folder
-	Detect string // the agent counts as installed when this exists
+	Name    string
+	Label   string
+	Skills  string // global skills folder
+	Detect  string // the agent counts as installed when this exists
+	Project string // skills folder relative to a project root
 	// OS-specific overrides of Skills, keyed by GOOS.
 	SkillsByOS map[string]string
 }
@@ -28,16 +29,17 @@ func (t Target) SkillsPath(goos string) string {
 }
 
 // Builtin targets. Paths follow the agents' documented global skill
-// folders (cross-checked against runkids/skillshare internal/config/targets.yaml).
+// and project folders (cross-checked against runkids/skillshare
+// internal/config/targets.yaml).
 var Builtin = []Target{
-	{Name: "claude", Label: "Claude Code", Skills: "~/.claude/skills", Detect: "~/.claude"},
-	{Name: "codex", Label: "OpenAI Codex CLI", Skills: "~/.agents/skills", Detect: "~/.codex"},
-	{Name: "agents", Label: "Universal ~/.agents (Codex, Amp, others)", Skills: "~/.agents/skills", Detect: "~/.agents"},
-	{Name: "gemini", Label: "Gemini CLI", Skills: "~/.gemini/skills", Detect: "~/.gemini"},
-	{Name: "copilot", Label: "GitHub Copilot CLI", Skills: "~/.copilot/skills", Detect: "~/.copilot"},
-	{Name: "cursor", Label: "Cursor", Skills: "~/.cursor/skills", Detect: "~/.cursor"},
-	{Name: "opencode", Label: "OpenCode", Skills: "~/.config/opencode/skills", Detect: "~/.config/opencode"},
-	{Name: "windsurf", Label: "Windsurf", Skills: "~/.codeium/windsurf/skills", Detect: "~/.codeium/windsurf"},
+	{Name: "claude", Label: "Claude Code", Skills: "~/.claude/skills", Detect: "~/.claude", Project: ".claude/skills"},
+	{Name: "codex", Label: "OpenAI Codex CLI", Skills: "~/.agents/skills", Detect: "~/.codex", Project: ".agents/skills"},
+	{Name: "agents", Label: "Universal ~/.agents (Codex, Amp, others)", Skills: "~/.agents/skills", Detect: "~/.agents", Project: ".agents/skills"},
+	{Name: "gemini", Label: "Gemini CLI", Skills: "~/.gemini/skills", Detect: "~/.gemini", Project: ".gemini/skills"},
+	{Name: "copilot", Label: "GitHub Copilot CLI", Skills: "~/.copilot/skills", Detect: "~/.copilot", Project: ".github/skills"},
+	{Name: "cursor", Label: "Cursor", Skills: "~/.cursor/skills", Detect: "~/.cursor", Project: ".agents/skills"},
+	{Name: "opencode", Label: "OpenCode", Skills: "~/.config/opencode/skills", Detect: "~/.config/opencode", Project: ".opencode/skills"},
+	{Name: "windsurf", Label: "Windsurf", Skills: "~/.codeium/windsurf/skills", Detect: "~/.codeium/windsurf", Project: ".windsurf/skills"},
 }
 
 // Get returns the builtin target with the given name.

@@ -4,6 +4,8 @@
 
 安裝、更新、移除、固定版本、每裝置 agent 設定、透過 GitHub push/pull、跨 macOS / Windows / Linux 部署。
 
+延伸（已完成）：一行安裝與自動 release、`lss import`、安全掃描、自動推送與背景排程、專案 skills、本機網頁操作介面。
+
 ## 第二階段：MCP 同步（設計草案，尚未實作）
 
 ### 目標

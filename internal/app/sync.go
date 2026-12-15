@@ -93,7 +93,7 @@ func (a *App) cmdSync(args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,13 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 		if o.quiet && len(lines) == 0 {
 			continue
 		}
-		a.printf("%s → %s  [%d skills]\n", label, paths.Portable(p.dir), len(p.skills))
+		shown := paths.Portable(p.dir)
+		if c.project != "" {
+			if r, err := filepath.Rel(c.project, p.dir); err == nil {
+				shown = filepath.ToSlash(r)
+			}
+		}
+		a.printf("%s → %s  [%d skills]\n", label, shown, len(p.skills))
 		for _, l := range lines {
 			a.printf("%s\n", l)
 		}
@@ -158,7 +164,7 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 		a.printf(", %d skipped (an unmanaged folder of the same name exists; see above)", skipped)
 	}
 	a.printf("\n")
-	if !o.dryRun && len(errs) == 0 {
+	if !o.dryRun && len(errs) == 0 && c.project == "" {
 		c.state.LastSync = time.Now().UTC().Format(time.RFC3339)
 		saveState(c.state)
 	}
@@ -176,7 +182,7 @@ func (a *App) cmdPush(args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -267,7 +273,7 @@ func (a *App) cmdPull(args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
@@ -302,11 +308,15 @@ func (a *App) cmdStatus(args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
 	dir := c.hub.Dir
+	if c.project != "" {
+		a.printf("Project: %s\nSkills:  %s\n\n", c.project, c.hub.SkillsPath())
+		return a.syncDevice(c, syncOpts{dryRun: true})
+	}
 	a.printf("Device: %s (%s, %s/%s)\n", c.dev.Name, c.dev.ID, c.dev.OS, c.dev.Arch)
 	a.printf("Hub:    %s\n", dir)
 	if gitx.HasRemote(dir) {
@@ -347,7 +357,7 @@ func (a *App) cmdStatus(args []string) error {
 }
 
 func (a *App) cmdDevices(args []string) error {
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}

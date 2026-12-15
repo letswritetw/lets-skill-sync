@@ -33,7 +33,9 @@ const (
 
 // Manifest is lss.yaml plus every sources/<name>.yaml, loaded together.
 type Manifest struct {
-	Version int                   `yaml:"version"`
+	Version int `yaml:"version"`
+	// Targets lists the agents a project hub deploys to (project mode only).
+	Targets []string              `yaml:"targets,omitempty"`
 	Skills  map[string]*SkillInfo `yaml:"-"`
 }
 
@@ -54,20 +56,21 @@ type SkillInfo struct {
 
 // Device is devices/<id>.yaml.
 type Device struct {
-	ID      string                   `yaml:"id"`
-	Name    string                   `yaml:"name"`
-	OS      string                   `yaml:"os"`
-	Arch    string                   `yaml:"arch,omitempty"`
-	Mode    string                   `yaml:"mode,omitempty"` // auto | link | copy
-	Targets map[string]*DeviceTarget `yaml:"targets"`
-	Exclude []string                 `yaml:"exclude,omitempty"` // skills not deployed here
+	ID       string                   `yaml:"id" json:"id"`
+	Name     string                   `yaml:"name" json:"name"`
+	OS       string                   `yaml:"os" json:"os"`
+	Arch     string                   `yaml:"arch,omitempty" json:"arch,omitempty"`
+	Mode     string                   `yaml:"mode,omitempty" json:"mode,omitempty"` // auto | link | copy
+	Targets  map[string]*DeviceTarget `yaml:"targets" json:"targets"`
+	Exclude  []string                 `yaml:"exclude,omitempty" json:"exclude,omitempty"` // skills not deployed here
+	AutoPush bool                     `yaml:"auto_push,omitempty" json:"auto_push,omitempty"`
 }
 
 // DeviceTarget is one agent's setting on one device.
 type DeviceTarget struct {
-	Enabled bool   `yaml:"enabled"`
-	Path    string `yaml:"path,omitempty"` // portable override of the skills folder
-	Mode    string `yaml:"mode,omitempty"` // override of Device.Mode
+	Enabled bool   `yaml:"enabled" json:"enabled"`
+	Path    string `yaml:"path,omitempty" json:"path,omitempty"` // portable override of the skills folder
+	Mode    string `yaml:"mode,omitempty" json:"mode,omitempty"` // override of Device.Mode
 }
 
 // Hub is an opened hub directory.
@@ -119,6 +122,16 @@ func (h Hub) Scaffold() error {
 		return h.SaveManifest(&Manifest{Version: 1, Skills: map[string]*SkillInfo{}})
 	}
 	return nil
+}
+
+// ScaffoldProject creates a project hub (.lss/ inside a code repo).
+func (h Hub) ScaffoldProject(targets []string) error {
+	for _, d := range []string{h.SkillsPath(), filepath.Join(h.Dir, SourcesDir)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	return h.SaveManifest(&Manifest{Version: 1, Targets: targets, Skills: map[string]*SkillInfo{}})
 }
 
 // LoadManifest reads lss.yaml and sources/*.yaml.

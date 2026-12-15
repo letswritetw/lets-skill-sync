@@ -14,6 +14,9 @@ import (
 )
 
 func (a *App) cmdInit(args []string) error {
+	if a.project {
+		return a.initProject(args)
+	}
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	repo := fs.String("repo", "", "GitHub (or any git) URL of your skills hub repository")
 	name := fs.String("name", "", "a friendly name for this device")

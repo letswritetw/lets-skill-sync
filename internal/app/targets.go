@@ -15,13 +15,16 @@ import (
 )
 
 func (a *App) cmdTargets(args []string) error {
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		return err
 	}
 	sub := "list"
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
+	}
+	if c.project != "" {
+		return a.projectTargets(c, sub, args)
 	}
 	get := func(name string) (*hub.DeviceTarget, error) {
 		if _, ok := target.Get(name); !ok {
@@ -38,7 +41,7 @@ func (a *App) cmdTargets(args []string) error {
 		if err := c.hub.SaveDevice(c.dev); err != nil {
 			return err
 		}
-		if err := c.commit(msg + " on " + c.dev.Name); err != nil {
+		if err := a.save(c, msg+" on "+c.dev.Name); err != nil {
 			return err
 		}
 		return a.syncDevice(c, syncOpts{quiet: true})
@@ -109,6 +112,14 @@ func (a *App) cmdTargets(args []string) error {
 		if len(args) < 1 || len(args) > 2 {
 			return fmt.Errorf("%w: lss targets mode <auto|link|copy> [target]", ErrUsage)
 		}
+		if args[0] == "default" && len(args) == 2 {
+			dt, err := get(args[1])
+			if err != nil {
+				return err
+			}
+			dt.Mode = ""
+			return save("lss: mode default " + args[1])
+		}
 		if err := checkMode(args[0]); err != nil {
 			return err
 		}
@@ -139,7 +150,7 @@ func (a *App) cmdDoctor(args []string) error {
 		v, _ := gitx.Run("", "--version")
 		ok("%s", v)
 	}
-	c, err := open()
+	c, err := a.open()
 	if err != nil {
 		bad("%v", err)
 		return fmt.Errorf("%d problem(s)", problems)

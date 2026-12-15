@@ -39,17 +39,35 @@ hub/
 
 ## 安裝
 
-目前從原始碼建置（需要 Go 1.24+ 與 git）：
+**macOS / Linux**（終端機貼上一行）：
 
 ```bash
-go install github.com/letswritetw/lets-skill-sync/cmd/lss@latest
+curl -fsSL https://raw.githubusercontent.com/letswritetw/lets-skill-sync/main/install.sh | sh
 ```
 
-Windows 需先安裝 [Git for Windows](https://git-scm.com/download/win)；macOS 可用 `xcode-select --install` 取得 git。
+**Windows 11**（PowerShell 貼上一行）：
 
-GitHub 驗證沿用你電腦上 git 的設定（`gh auth login && gh auth setup-git`、Git Credential Manager 或 macOS 鑰匙圈），`lss` 本身不存任何 token。
+```powershell
+irm https://raw.githubusercontent.com/letswritetw/lets-skill-sync/main/install.ps1 | iex
+```
 
-## 快速開始
+安裝程式會自動判斷系統與 CPU（Mac M 系列 = arm64），下載對應的執行檔，驗證 SHA-256 檢查碼，放到 `~/.local/bin`（Windows：`%LOCALAPPDATA%\Programs\lss`），並把它加進 PATH。不需要 Go、Node 或系統管理員權限。
+
+> **私有 repo 注意**：上面兩行只在這個 repo 公開時能直接用。repo 是 private 的話，先安裝 [GitHub CLI](https://cli.github.com/) 並執行 `gh auth login`，安裝程式下載失敗時會自動改用 `gh` 下載 release。
+
+lss 需要 git：macOS 執行 `xcode-select --install`；Windows 執行 `winget install --id Git.Git -e`。GitHub 登入沿用 git 的設定（`gh auth login && gh auth setup-git`、Git Credential Manager 或 macOS 鑰匙圈），lss 本身不存任何 token。
+
+## 操作介面
+
+```bash
+lss          # 不加參數就會在瀏覽器打開介面（Windows 也可以直接雙擊 lss.exe）
+```
+
+介面可以做的事：第一次設定（貼上 GitHub repo 網址）、安裝／更新／移除／固定 skill、查看 SKILL.md 與安全掃描結果、選擇這台要給哪些 agent、推送／拉取、開關自動推送與背景同步、健康檢查。
+
+介面只在本機（127.0.0.1）提供，網址帶有每次啟動隨機產生的金鑰，其他網站無法操作它。
+
+## 快速開始（指令版）
 
 **第一台裝置**
 
@@ -57,50 +75,78 @@ GitHub 驗證沿用你電腦上 git 的設定（`gh auth login && gh auth setup-
 # 1. 在 GitHub 建一個空的 private repo，例如 my-skills
 lss init --repo https://github.com/<you>/my-skills.git --name mac-mini
 
-# 2. 安裝 skills
+# 2. 把電腦上已經有的 skills 收進來（會先備份原檔）
+lss import
+
+# 3. 安裝新的 skills
 lss install anthropics/skills --skill pdf,docx      # 從多 skill 的 repo 挑
 lss install https://github.com/anthropics/skills/tree/main/skills/xlsx
-lss install ./my-local-skill                          # 本機資料夾
 lss new my-checklist                                  # 自己寫一個
 
-# 3. 推上 GitHub
+# 4. 推上 GitHub，並開啟自動同步
 lss push
+lss config auto-push on      # 之後每次變更自動推送
+lss schedule on              # 每 30 分鐘在背景自動拉取
 ```
 
 **第二台裝置（例如公司 Windows 11）**
 
 ```powershell
 lss init --repo https://github.com/<you>/my-skills.git --name work-pc
+lss schedule on
 ```
 
-就這樣，所有 skills 會出現在這台電腦偵測到的 agent 裡。之後日常就是：
-
-```bash
-lss pull     # 拿別台裝置的變更並部署
-lss push     # 把這台的變更推上去
-```
+所有 skills 會出現在這台偵測到的 agent 裡，之後兩台會自動保持同步。
 
 ## 指令
 
 | 指令 | 說明 |
 |---|---|
+| `lss` / `lss ui` | 打開操作介面 |
 | `lss init [--repo URL] [--name 名稱] [--mode auto\|link\|copy]` | 建立或 clone hub，註冊這台裝置，偵測已安裝的 agent |
-| `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾 |
+| `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex] [--allow-risky]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾 |
 | `lss update [名稱...] [--check]` | 從來源更新；同一個 repo 只 clone 一次 |
 | `lss remove <名稱...>` | 從 hub 移除，並從所有 agent 資料夾清掉 |
 | `lss list` | 列出 skills 與來源、commit |
 | `lss pin / unpin <名稱>` | 固定版本，`update` 會跳過 |
 | `lss new <名稱>` | 在 hub 建立新的 skill 範本 |
+| `lss import [--dry-run]` | 把 agent 資料夾裡還沒被管理的 skills 收進 hub（原檔備份到 `~/.lss/backups/`） |
+| `lss audit [名稱...]` | 安全掃描（install、update、import 時也會自動執行） |
 | `lss sync [--dry-run] [--force]` | 把 hub 部署到這台的 agent 資料夾 |
 | `lss targets` | 列出 agent 與啟用狀態 |
 | `lss targets enable\|disable <名稱...>` | 這台裝置要／不要同步給某個 agent |
 | `lss targets path <名稱> <資料夾>` | 這台裝置自訂某 agent 的 skills 路徑（`default` 還原） |
-| `lss targets mode <auto\|link\|copy> [名稱]` | 部署方式 |
+| `lss targets mode <auto\|link\|copy\|default> [名稱]` | 部署方式 |
 | `lss exclude / include <skill...>` | 某個 skill 不要放在這台裝置 |
 | `lss push [-m 訊息]` / `lss pull` | 與 GitHub 同步 |
+| `lss config auto-push on\|off` | 每次變更後自動推送 |
+| `lss schedule on [--every 30m] \| off \| status` | 背景定時拉取（macOS launchd、Windows 工作排程器、Linux systemd／cron） |
 | `lss status` | hub 與 GitHub 的差距、sync 會改什麼 |
 | `lss devices` | 所有已註冊裝置 |
 | `lss doctor` | 檢查 git、遠端、symlink 能力、資料夾權限、跨平台檔名問題 |
+
+## 安全掃描
+
+`install`、`update`、`import` 會先掃描 skill 的所有文字檔，發現**高風險**內容就停下來，要你看過後加 `--allow-risky` 才會安裝：
+
+- 下載後直接執行（`curl … | sh`、`irm … | iex`、`base64 -d … | sh`）
+- 刪除整個家目錄或根目錄、reverse shell
+- 讀取 SSH 金鑰、AWS／GitHub 憑證、瀏覽器密碼檔，或用 curl 上傳檔案
+- 要 agent「忽略先前指示」「不要告訴使用者」等提示詞注入
+- 看不見的 Unicode 字元（零寬字元、文字方向控制字元）
+
+**中風險**只提醒不阻擋：`sudo`、`chmod 777`、修改 shell 設定檔、建立排程、Markdown 裡藏在 `<!-- -->` 的長段文字等。這是樣式比對，不是沙箱：能擋下常見、明顯的狀況，但可能漏掉，也可能誤判。
+
+## 專案 skills（跟著程式碼 repo 走）
+
+```bash
+cd my-project
+lss init -p --target claude,copilot     # 建立 .lss/
+lss install -p anthropics/skills --skill webapp-testing
+git add .lss .claude/skills .github/skills && git commit -m "Add project skills"
+```
+
+專案 skills 存在 `.lss/`，以**複製**方式放進各 agent 的專案資料夾（`.claude/skills`、`.agents/skills`、`.github/skills` …），所以可以直接 commit，隊友不裝 lss 也能用，在 Windows 上也不會有 symlink 問題。lss 在專案模式下不會替你 commit。
 
 ## 支援的 agent
 
@@ -128,8 +174,8 @@ lss push     # 把這台的變更推上去
 ## 開發
 
 ```bash
-go test ./...                      # 含兩台模擬裝置透過 git 同步的端對端測試
-GOOS=windows go build ./cmd/lss    # 交叉編譯
+go test ./...                          # 含兩台模擬裝置透過 git 同步的端對端測試
+scripts/build-release.sh v0.1.0        # 打包 6 個平台到 dist/
 ```
 
-CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試。
+CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝腳本安裝、測試背景排程。推送 `v*` tag 會自動建立 GitHub Release。
