@@ -1,0 +1,71 @@
+// Package target lists the AI agents lss can deploy skills to.
+package target
+
+import (
+	"os"
+	"sort"
+
+	"github.com/letswritetw/lets-skill-sync/internal/paths"
+)
+
+// Target is one agent's global skills folder.
+// Paths are portable ("~/..."), expanded per device.
+type Target struct {
+	Name   string
+	Label  string
+	Skills string // global skills folder
+	Detect string // the agent counts as installed when this exists
+	// OS-specific overrides of Skills, keyed by GOOS.
+	SkillsByOS map[string]string
+}
+
+// SkillsPath returns the portable skills path for goos.
+func (t Target) SkillsPath(goos string) string {
+	if p, ok := t.SkillsByOS[goos]; ok {
+		return p
+	}
+	return t.Skills
+}
+
+// Builtin targets. Paths follow the agents' documented global skill
+// folders (cross-checked against runkids/skillshare internal/config/targets.yaml).
+var Builtin = []Target{
+	{Name: "claude", Label: "Claude Code", Skills: "~/.claude/skills", Detect: "~/.claude"},
+	{Name: "codex", Label: "OpenAI Codex CLI", Skills: "~/.agents/skills", Detect: "~/.codex"},
+	{Name: "agents", Label: "Universal ~/.agents (Codex, Amp, others)", Skills: "~/.agents/skills", Detect: "~/.agents"},
+	{Name: "gemini", Label: "Gemini CLI", Skills: "~/.gemini/skills", Detect: "~/.gemini"},
+	{Name: "copilot", Label: "GitHub Copilot CLI", Skills: "~/.copilot/skills", Detect: "~/.copilot"},
+	{Name: "cursor", Label: "Cursor", Skills: "~/.cursor/skills", Detect: "~/.cursor"},
+	{Name: "opencode", Label: "OpenCode", Skills: "~/.config/opencode/skills", Detect: "~/.config/opencode"},
+	{Name: "windsurf", Label: "Windsurf", Skills: "~/.codeium/windsurf/skills", Detect: "~/.codeium/windsurf"},
+}
+
+// Get returns the builtin target with the given name.
+func Get(name string) (Target, bool) {
+	for _, t := range Builtin {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return Target{}, false
+}
+
+// Names returns the builtin target names, sorted.
+func Names() []string {
+	out := make([]string, 0, len(Builtin))
+	for _, t := range Builtin {
+		out = append(out, t.Name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Detected reports whether the agent appears to be installed on this device.
+func (t Target) Detected() bool {
+	p, err := paths.Expand(t.Detect)
+	if err != nil || p == "" {
+		return false
+	}
+	_, err = os.Stat(p)
+	return err == nil
+}
