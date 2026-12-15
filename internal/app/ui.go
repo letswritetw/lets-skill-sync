@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -26,7 +27,7 @@ import (
 	"github.com/letswritetw/lets-skill-sync/internal/target"
 )
 
-//go:embed ui/index.html
+//go:embed ui/index.html ui/fonts
 var uiFiles embed.FS
 
 // uiCommands are the commands the web interface may run.
@@ -75,6 +76,16 @@ func (s *uiServer) handler() http.Handler {
 		b, _ := uiFiles.ReadFile("ui/index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+		w.Write(b)
+	})
+	mux.HandleFunc("/fonts/", func(w http.ResponseWriter, r *http.Request) {
+		b, err := uiFiles.ReadFile("ui" + path.Clean(r.URL.Path))
+		if err != nil || !strings.HasSuffix(r.URL.Path, ".woff2") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "max-age=86400")
 		w.Write(b)
 	})
 	mux.HandleFunc("/api/state", s.guard(func(w http.ResponseWriter, r *http.Request) {

@@ -126,6 +126,14 @@ func TestUIGuardsAndRuns(t *testing.T) {
 	if w := do("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "lets-skill-sync") {
 		t.Fatalf("index: %d", w.Code)
 	}
+	if w := do("GET", "/fonts/overpass.woff2", "", ""); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
+		t.Fatalf("font: %d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	for _, p := range []string{"/fonts/../index.html", "/fonts/OFL.txt", "/fonts/missing.woff2"} {
+		if w := do("GET", p, "", ""); w.Code == 200 {
+			t.Fatalf("%s: %d", p, w.Code)
+		}
+	}
 	if w := do("POST", "/api/run", "secret", `{"args":["schedule-evil"]}`); w.Code != 403 {
 		t.Fatalf("disallowed command: %d", w.Code)
 	}
