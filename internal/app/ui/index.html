@@ -3,352 +3,601 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>lets-skill-sync</title>
 <style>
+/* Design tokens. Dark first (developer tool, long sessions); light follows the OS. */
 :root {
-  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
-  --accent: #2f6f4f; --accent-ink: #ffffff; --warn: #9a6400; --warn-bg: #fff6e0;
-  --bad: #b3261e; --bad-bg: #fdecea; --ok: #2f6f4f; --ok-bg: #e7f3ec; --chip: #f0f0ec;
-  --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bg: #11151f; --surface: #181e2b; --raised: #1f2636; --line: #2a3346; --line-strong: #3a4560;
+  --ink: #e7eaf0; --muted: #97a1b5; --faint: #6b7590;
+  --signal: #f2b544; --on-signal: #1a1405;          /* amber: the one accent */
+  --synced: #4cc2b0; --synced-bg: rgba(76, 194, 176, .12);
+  --risk: #f0776b; --risk-bg: rgba(240, 119, 107, .12);
+  --caution: #f2b544; --caution-bg: rgba(242, 181, 68, .12);
+  --focus: #8fb4ff;
+  --sans: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --r-sm: 6px; --r-md: 10px;
+  --t-fast: 160ms; --ease: cubic-bezier(.2, .7, .2, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #161615; --panel: #1f1f1d; --ink: #ececea; --muted: #a0a09a; --line: #33332f;
-    --accent: #5fb38a; --accent-ink: #0d1f16; --warn: #f0b44c; --warn-bg: #33280f;
-    --bad: #f2867d; --bad-bg: #3a1c19; --ok: #5fb38a; --ok-bg: #16291f; --chip: #2a2a27; }
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3f5f8; --surface: #ffffff; --raised: #f7f8fb; --line: #dfe3ea; --line-strong: #c5ccd8;
+    --ink: #172033; --muted: #5a6478; --faint: #6f7990;
+    --signal: #24365f; --on-signal: #ffffff;
+    --synced: #0f7a6a; --synced-bg: #e3f4f1;
+    --risk: #b3261e; --risk-bg: #fbeae8;
+    --caution: #9a5b00; --caution-bg: #fdf1dc;
+    --focus: #2f5fd0;
+  }
 }
+@media (prefers-reduced-motion: reduce) { :root { --t-fast: 0ms; } }
+
 * { box-sizing: border-box; }
-body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--ink); }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
-header h1 { font-size: 17px; margin: 0; }
-header .meta { color: var(--muted); font-size: 13px; }
-header .spacer { flex: 1; }
-nav { display: flex; gap: 4px; padding: 0 24px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
-nav button { border: 0; background: none; color: var(--muted); padding: 12px 14px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-main { max-width: 1080px; margin: 0 auto; padding: 24px; }
-section[hidden] { display: none; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; }
-.card h2 { font-size: 15px; margin: 0 0 12px; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.grow { flex: 1; min-width: 220px; }
-input[type=text], select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
-input[type=text] { width: 100%; }
-button.btn { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
-button.btn:hover { border-color: var(--muted); }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-button.danger { color: var(--bad); }
-button.small { padding: 4px 10px; font-size: 13px; }
-button:disabled { opacity: .5; cursor: wait; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 600; }
-td .desc { color: var(--muted); font-size: 13px; max-width: 420px; }
-td.actions { white-space: nowrap; text-align: right; }
-.mono { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
-.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--chip); font-size: 12px; margin: 2px 4px 2px 0; }
-.chip.ok { background: var(--ok-bg); color: var(--ok); }
-.chip.warn { background: var(--warn-bg); color: var(--warn); }
-.chip.bad { background: var(--bad-bg); color: var(--bad); }
-.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+html, body { height: 100%; }
+body { margin: 0; font: 15px/1.55 var(--sans); background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 13px; }
 .muted { color: var(--muted); }
-.hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
-label.switch { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
-#log { position: fixed; right: 16px; bottom: 16px; width: min(560px, calc(100vw - 32px)); max-height: 45vh; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 30px rgba(0,0,0,.15); display: none; flex-direction: column; z-index: 5; }
-#log.show { display: flex; }
-#log .head { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); gap: 8px; }
-#log pre { margin: 0; padding: 12px 14px; overflow: auto; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
-dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); width: min(820px, 94vw); padding: 0; }
-dialog::backdrop { background: rgba(0,0,0,.35); }
-dialog .head { display: flex; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: center; }
-dialog pre { margin: 0; padding: 16px; max-height: 65vh; overflow: auto; white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
-.empty { text-align: center; padding: 32px; color: var(--muted); }
-.setup { max-width: 560px; margin: 40px auto; }
-.setup ol { padding-left: 20px; } .setup li { margin-bottom: 8px; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- shell ---- */
+.shell { display: grid; grid-template-columns: 264px 1fr; min-height: 100%; }
+.shell[hidden] { display: none; }
+.sidebar { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 14px; gap: 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 650; font-size: 16px; }
+.brand-mark { width: 26px; height: 26px; color: var(--signal); stroke: currentColor; fill: none; stroke-width: 1.8; }
+nav.side { display: flex; flex-direction: column; gap: 2px; }
+nav.side button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; text-align: left; transition: background var(--t-fast), color var(--t-fast); }
+nav.side button:hover { background: var(--raised); color: var(--ink); }
+nav.side button[aria-current="page"] { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--signal); }
+nav.side .count { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* The memorable element: the hub drawn as a git line. */
+.rail { margin-top: auto; border-top: 1px solid var(--line); padding: 18px 8px 0; }
+.rail h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 12px; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; position: relative; }
+.rail ol::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: 12px; width: 2px; background: var(--line-strong); border-radius: 1px; }
+.rail li { position: relative; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; min-height: 40px; }
+.node { width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-strong); z-index: 1; }
+.node.hub { border-radius: 4px; border-color: var(--muted); }
+.node.me { border-color: var(--signal); background: var(--signal); }
+.node.me.synced { border-color: var(--synced); background: var(--synced); }
+.rail .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.rail .who small { display: block; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.rail .delta { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; line-height: 1.35; }
+.rail .delta b { color: var(--signal); font-weight: 650; }
+.rail .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rail .note { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; }
+
+main { min-width: 0; padding: 28px 32px 120px; }
+.page[hidden] { display: none; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
+.page-head h1 { font-size: 22px; font-weight: 650; margin: 0; }
+.page-head p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 70ch; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.spacer { flex: 1; }
+
+/* ---- controls ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; white-space: nowrap; transition: background var(--t-fast), border-color var(--t-fast); }
+.btn:hover { background: var(--raised); border-color: var(--faint); }
+.btn.primary { background: var(--signal); border-color: var(--signal); color: var(--on-signal); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+.btn.quiet:hover { color: var(--ink); background: var(--raised); }
+.btn.icon { padding: 0; width: 40px; }
+.btn.danger { color: var(--risk); }
+.btn:disabled { opacity: .5; cursor: progress; }
+.field { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg); }
+.field::placeholder { color: var(--faint); }
+label.lbl { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; font-weight: 500; }
+.search { position: relative; width: min(300px, 100%); }
+.search svg { position: absolute; left: 11px; top: 11px; color: var(--faint); }
+.search .field { padding-left: 36px; }
+
+/* ---- install form ---- */
+.install { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 18px; margin-bottom: 20px; display: grid; grid-template-columns: 1fr 220px auto; gap: 12px; align-items: end; }
+.install[hidden] { display: none; }
+.install .help { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted); }
+
+/* ---- lists ---- */
+.table { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) 150px; gap: 16px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+.row.head { border-top: 0; padding-top: 10px; padding-bottom: 10px; font-size: 12.5px; color: var(--faint); font-weight: 600; background: var(--raised); }
+button.row { width: 100%; text-align: left; border-left: 0; border-right: 0; border-bottom: 0; background: none; cursor: pointer; transition: background var(--t-fast); }
+button.row:hover { background: var(--raised); }
+button.row[aria-pressed="true"] { background: var(--raised); box-shadow: inset 3px 0 0 var(--signal); }
+.row .name { font-weight: 600; display: block; }
+.row .desc { color: var(--muted); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.empty { padding: 40px 24px; text-align: center; color: var(--muted); }
+.empty strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+
+.tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; background: var(--raised); color: var(--muted); margin: 2px 6px 2px 0; white-space: nowrap; }
+.tag.ok { background: var(--synced-bg); color: var(--synced); }
+.tag.warn { background: var(--caution-bg); color: var(--caution); }
+.tag.bad { background: var(--risk-bg); color: var(--risk); }
+.tag svg.i { width: 13px; height: 13px; }
+
+/* ---- detail panel ---- */
+.with-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.with-panel.open { grid-template-columns: minmax(0, 1fr) 400px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); align-self: start; position: sticky; top: 28px; max-height: calc(100vh - 56px); display: flex; flex-direction: column; }
+.panel[hidden] { display: none; }
+.panel header { padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
+.panel header .top { display: flex; align-items: flex-start; gap: 8px; }
+.panel h2 { margin: 6px 0 0; font-size: 18px; flex: 1; word-break: break-word; }
+.panel .body { padding: 16px 18px; overflow-y: auto; }
+.panel dl { display: grid; grid-template-columns: 64px 1fr; gap: 6px 12px; margin: 0 0 8px; font-size: 13.5px; }
+.panel dt { color: var(--faint); }
+.panel dd { margin: 0; min-width: 0; word-break: break-all; }
+.panel .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.panel h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 8px; }
+.finding { font-size: 13px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--raised); margin-bottom: 6px; word-break: break-word; }
+.finding .where { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+pre.doc { margin: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 440px; overflow: auto; }
+
+/* ---- agents ---- */
+.agent { display: grid; grid-template-columns: 52px minmax(0, 1.2fr) minmax(0, 1.8fr) 140px; gap: 16px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+.agent:first-child { border-top: 0; }
+.agent .label { font-weight: 600; }
+.agent .label small { display: block; font-weight: 400; color: var(--faint); font-size: 12.5px; }
+.agent .path { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.agent .path span.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.switch { position: relative; width: 40px; height: 24px; display: inline-block; flex: none; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch .track { position: absolute; inset: 0; border-radius: 12px; background: var(--line-strong); transition: background var(--t-fast); }
+.switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform var(--t-fast) var(--ease); }
+.switch input:checked + .track { background: var(--synced); }
+.switch input:checked + .track::after { transform: translateX(16px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---- settings ---- */
+.section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 18px 20px; margin-bottom: 16px; }
+.section h2 { font-size: 16px; margin: 0 0 4px; }
+.section > p { margin: 0 0 8px; color: var(--muted); font-size: 14px; max-width: 70ch; }
+.setting { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.setting .txt { flex: 1; }
+.setting .txt small { display: block; color: var(--muted); font-size: 13px; }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 8px 16px; font-size: 14px; margin: 12px 0 0; }
+.kv dt { color: var(--faint); }
+.kv dd { margin: 0; word-break: break-all; }
+
+/* ---- setup ---- */
+.setup { max-width: 560px; margin: 8vh auto; padding: 0 20px; }
+.setup[hidden] { display: none; }
+.setup h1 { font-size: 26px; margin: 16px 0 8px; }
+.setup > p { color: var(--muted); margin: 0 0 28px; }
+.step { display: grid; grid-template-columns: 28px 1fr; gap: 14px; margin-bottom: 20px; }
+.step .num { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.step p { margin: 3px 0 0; }
+.setup .acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+
+/* ---- output console ---- */
+.console { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 18px 48px rgba(0, 0, 0, .35); z-index: 20; display: flex; flex-direction: column; max-height: 50vh; }
+.console[hidden] { display: none; }
+.console header { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--line); }
+.console header strong { flex: 1; font-size: 14px; }
+.console pre { margin: 0; padding: 12px 16px; overflow: auto; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; }
+.console pre:empty { display: none; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--signal); animation: spin .8s linear infinite; }
+.spinner[hidden] { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+dialog { border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); width: min(460px, 92vw); padding: 20px; }
+dialog::backdrop { background: rgba(5, 8, 15, .55); }
+dialog h2 { margin: 0 0 6px; font-size: 17px; }
+dialog p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* ---- responsive ---- */
+@media (max-width: 1180px) {
+  .with-panel.open { grid-template-columns: minmax(0, 1fr); }
+  .panel { position: static; max-height: none; order: -1; }
+}
+@media (max-width: 860px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; padding: 14px; gap: 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  nav.side { flex-direction: row; overflow-x: auto; }
+  nav.side button { flex: none; }
+  nav.side .count { display: none; }
+  .rail { margin-top: 0; }
+  main { padding: 20px 16px 120px; }
+  .install { grid-template-columns: 1fr; }
+  .row { grid-template-columns: 1fr; gap: 6px; }
+  .row.head { display: none; }
+  .agent { grid-template-columns: 52px 1fr; }
+  .agent .path, .agent .mode { grid-column: 2; }
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>lets-skill-sync</h1>
-  <span class="meta" id="device"></span>
-  <span class="status" id="sync"><span class="dot"></span><span></span></span>
-  <span class="spacer"></span>
-  <button class="btn" id="btn-pull" title="從 GitHub 拿其他裝置的變更並部署">⬇ 拉取</button>
-  <button class="btn primary" id="btn-push" title="把這台的變更推上 GitHub">⬆ 推送</button>
-</header>
-<nav role="tablist">
-  <button role="tab" data-tab="skills" aria-selected="true">Skills</button>
-  <button role="tab" data-tab="agents">Agents</button>
-  <button role="tab" data-tab="project">專案 Skills</button>
-  <button role="tab" data-tab="devices">裝置</button>
-  <button role="tab" data-tab="settings">設定與檢查</button>
-</nav>
-<main>
-  <section id="setup" hidden>
-    <div class="card setup">
-      <h2>第一次使用：建立或連接你的 skills hub</h2>
-      <ol>
-        <li>在 GitHub 建一個<b>空的 private repo</b>（例如 <span class="mono">my-skills</span>）。第二台以後的裝置不用再建。</li>
-        <li>貼上 repo 網址，按「開始」。</li>
-      </ol>
-      <p><input type="text" id="setup-repo" placeholder="https://github.com/你的帳號/my-skills.git"></p>
-      <p><input type="text" id="setup-name" placeholder="這台裝置的名稱（例如 mac-mini、work-pc，可留空）"></p>
-      <div class="row"><button class="btn primary" id="setup-go">開始</button><button class="btn" id="setup-local">先不連 GitHub</button></div>
-      <p class="hint">私有 repo 需要先讓 git 能登入 GitHub：裝好 GitHub CLI 後執行 <span class="mono">gh auth login</span>，Windows 的 Git for Windows 通常會自動跳出 GitHub 登入視窗。</p>
-    </div>
-  </section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-skills" viewBox="0 0 24 24"><path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z"/></symbol>
+  <symbol id="i-agents" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M8 21h8M12 17v4M9 10h.01M15 10h.01"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h5"/><rect x="17" y="8" width="4" height="12" rx="1"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V8M6 13l6-6 6 6M5 4h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.3-4.3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M4 14v5h16v-5M12 4v10M8 10l4 4 4-4"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 26 26"><circle cx="13" cy="5" r="3"/><circle cx="5" cy="20" r="3"/><circle cx="21" cy="20" r="3"/><path d="M13 8v4M13 12 6.8 17.6M13 12l6.2 5.6"/></symbol>
+</svg>
 
-  <section id="tab-skills">
-    <div class="card">
-      <h2>安裝 skill</h2>
-      <div class="row">
-        <div class="grow"><input type="text" id="install-src" placeholder="anthropics/skills/skills/pdf、GitHub 網址，或本機資料夾路徑"></div>
-        <input type="text" id="install-pick" placeholder="只裝這些（逗號分隔，可留空）" style="max-width:240px">
-        <button class="btn primary" id="install-go">安裝</button>
-      </div>
-      <p class="hint">一個 repo 裡有多個 skill 時，留空會列出清單讓你挑；也可以填 <span class="mono">*</span> 全部安裝。安裝前會自動做安全掃描。</p>
-    </div>
-    <div class="card">
-      <div class="row" style="margin-bottom:8px">
-        <h2 style="margin:0" class="grow">已安裝 <span class="muted" id="skill-count"></span></h2>
-        <button class="btn small" data-run="update --check">檢查更新</button>
-        <button class="btn small" data-run="update">全部更新</button>
-        <button class="btn small" id="btn-new">新增空白 skill</button>
-        <button class="btn small" data-run="import" title="把 agent 資料夾裡還沒被管理的 skills 收進 hub">匯入現有 skills</button>
-      </div>
-      <table><thead><tr><th>名稱</th><th>來源</th><th>狀態</th><th></th></tr></thead><tbody id="skills"></tbody></table>
-    </div>
-  </section>
-
-  <section id="tab-agents" hidden>
-    <div class="card">
-      <h2>這台裝置要把 skills 給哪些 agent</h2>
-      <table><thead><tr><th>啟用</th><th>Agent</th><th>Skills 資料夾</th><th>放置方式</th></tr></thead><tbody id="targets"></tbody></table>
-      <p class="hint">「自動」：macOS/Linux 用 symlink、Windows 用 junction，失敗時改為複製。共用同一資料夾的 agent（例如 codex 與 agents）只會放一次。</p>
-      <div class="row" style="margin-top:12px"><button class="btn" data-run="sync">立即部署</button><button class="btn" data-run="sync --dry-run">預覽部署</button></div>
-    </div>
-  </section>
-
-  <section id="tab-project" hidden>
-    <div class="card" id="project-box"></div>
-  </section>
-
-  <section id="tab-devices" hidden>
-    <div class="card">
-      <h2>已註冊的裝置</h2>
-      <table><thead><tr><th>裝置</th><th>系統</th><th>啟用的 agent</th><th>排除的 skill</th></tr></thead><tbody id="devices"></tbody></table>
-      <p class="hint">每台裝置的設定各存一個檔案，所以不同裝置同時修改不會互相衝突。</p>
-    </div>
-  </section>
-
-  <section id="tab-settings" hidden>
-    <div class="card">
-      <h2>自動同步</h2>
-      <p><label class="switch"><input type="checkbox" id="auto-push"> 變更後自動推送到 GitHub（安裝、更新、移除後）</label></p>
-      <div class="row">
-        <label class="switch"><input type="checkbox" id="schedule"> 背景自動拉取，每</label>
-        <select id="schedule-every"><option>15m</option><option selected>30m</option><option>1h</option><option>3h</option></select>
-      </div>
-      <p class="hint">背景拉取使用系統內建排程：macOS launchd、Windows 工作排程器、Linux systemd／cron。紀錄在 <span class="mono">~/.lss/logs/pull.log</span>。</p>
-    </div>
-    <div class="card">
-      <h2>檢查</h2>
-      <div class="row"><button class="btn" data-run="doctor">健康檢查</button><button class="btn" data-run="audit">安全掃描全部 skills</button><button class="btn" data-run="status">GitHub 狀態</button></div>
-    </div>
-    <div class="card">
-      <h2>資訊</h2>
-      <p class="mono" id="info"></p>
-    </div>
-  </section>
-</main>
-
-<div id="log" role="status" aria-live="polite">
-  <div class="head"><strong class="grow" id="log-title">輸出</strong><button class="btn small" id="log-close">關閉</button></div>
-  <pre id="log-body"></pre>
+<div id="setup" class="setup" hidden>
+  <svg class="brand-mark" style="width:36px;height:36px" viewBox="0 0 26 26" aria-hidden="true"><use href="#i-mark"/></svg>
+  <h1>把你的 skills 帶到每一台電腦</h1>
+  <p>skills 會存在你自己的 GitHub repo。每台電腦連到同一個 repo，就會拿到同一套 skills。</p>
+  <div class="step"><span class="num">1</span><p>在 GitHub 建一個空的 private repo，例如 <span class="mono">my-skills</span>。其他電腦已經設定過的話，用同一個 repo 就好。</p></div>
+  <div class="step"><span class="num">2</span><div>
+    <label class="lbl" for="setup-repo">Repo 網址</label>
+    <input class="field mono" id="setup-repo" placeholder="https://github.com/你的帳號/my-skills.git" autocomplete="off" spellcheck="false">
+  </div></div>
+  <div class="step"><span class="num">3</span><div>
+    <label class="lbl" for="setup-name">這台電腦的名稱（可留空）</label>
+    <input class="field" id="setup-name" placeholder="例如 mac-mini、公司電腦" autocomplete="off">
+    <div class="acts"><button class="btn primary" id="setup-go">連接 GitHub 並開始</button><button class="btn quiet" id="setup-local">先只在這台使用</button></div>
+    <p class="muted" style="font-size:13px;margin-top:14px">私有 repo 需要 git 能登入 GitHub。裝好 GitHub CLI 後執行 <span class="mono">gh auth login</span>；Windows 的 Git for Windows 通常會自動跳出登入視窗。</p>
+  </div></div>
 </div>
-<dialog id="viewer"><div class="head"><strong class="grow" id="viewer-title"></strong><button class="btn small" id="viewer-close">關閉</button></div><div id="viewer-findings"></div><pre id="viewer-body"></pre></dialog>
+
+<div id="app" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 26 26" aria-hidden="true"><use href="#i-mark"/></svg>lets-skill-sync</div>
+    <nav class="side" aria-label="主要頁面">
+      <button data-tab="skills"><svg class="i" aria-hidden="true"><use href="#i-skills"/></svg>Skills<span class="count" id="n-skills"></span></button>
+      <button data-tab="agents"><svg class="i" aria-hidden="true"><use href="#i-agents"/></svg>Agents<span class="count" id="n-agents"></span></button>
+      <button data-tab="project"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>專案 skills</button>
+      <button data-tab="devices"><svg class="i" aria-hidden="true"><use href="#i-devices"/></svg>裝置<span class="count" id="n-devices"></span></button>
+      <button data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg>設定</button>
+    </nav>
+    <section class="rail" aria-labelledby="rail-title">
+      <h2 id="rail-title">同步狀態</h2>
+      <ol id="rail"></ol>
+      <div class="actions">
+        <button class="btn" id="btn-pull"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>拉取</button>
+        <button class="btn primary" id="btn-push"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg>推送</button>
+      </div>
+      <p class="note" id="rail-note"></p>
+    </section>
+  </aside>
+
+  <main>
+    <section class="page" id="tab-skills">
+      <div class="page-head">
+        <h1>Skills</h1>
+        <span class="spacer"></span>
+        <div class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input class="field" id="filter" type="search" placeholder="搜尋名稱或說明" aria-label="搜尋 skills"></div>
+        <button class="btn primary" id="toggle-install" aria-expanded="false" aria-controls="install"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>安裝 skill</button>
+      </div>
+      <form class="install" id="install" hidden>
+        <div><label class="lbl" for="install-src">來源</label><input class="field mono" id="install-src" placeholder="anthropics/skills/skills/pdf" autocomplete="off" spellcheck="false"></div>
+        <div><label class="lbl" for="install-pick">只裝其中幾個（可留空）</label><input class="field" id="install-pick" placeholder="pdf, docx" autocomplete="off"></div>
+        <button class="btn primary" type="submit">安裝</button>
+        <p class="help">可以貼 GitHub 網址、<span class="mono">owner/repo/資料夾</span> 或電腦裡的資料夾路徑。repo 裡有多個 skill 時，留空會先列出清單；填 <span class="mono">*</span> 會全部安裝。安裝前會先做安全掃描。</p>
+      </form>
+      <div class="with-panel" id="skills-wrap">
+        <div>
+          <div class="table" role="list" id="skills"></div>
+          <div class="toolbar">
+            <button class="btn quiet" data-run="update --check"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>檢查更新</button>
+            <button class="btn quiet" data-run="update">全部更新</button>
+            <button class="btn quiet" data-run="import"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg>收進電腦裡現有的 skills</button>
+            <button class="btn quiet" id="btn-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>寫一個新的 skill</button>
+          </div>
+        </div>
+        <aside class="panel" id="detail" hidden aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <section class="page" id="tab-agents" hidden>
+      <div class="page-head">
+        <h1>Agents</h1>
+        <p>選擇這台電腦要把 skills 交給哪些 AI 工具。每台電腦的選擇各自獨立。</p>
+      </div>
+      <div class="table" id="targets"></div>
+      <div class="toolbar">
+        <button class="btn" data-run="sync">重新部署</button>
+        <button class="btn quiet" data-run="sync --dry-run">預覽會改什麼</button>
+      </div>
+      <p class="muted" style="font-size:13px;margin-top:10px">「自動」在 macOS 和 Linux 用捷徑連結，在 Windows 用 junction，做不到時改成複製檔案。</p>
+    </section>
+
+    <section class="page" id="tab-project" hidden><div id="project-box"></div></section>
+
+    <section class="page" id="tab-devices" hidden>
+      <div class="page-head"><h1>裝置</h1><p>連到同一個 GitHub repo 的電腦。每台的設定各存一個檔案，同時修改也不會衝突。</p></div>
+      <div class="table" id="devices"></div>
+    </section>
+
+    <section class="page" id="tab-settings" hidden>
+      <div class="page-head"><h1>設定</h1></div>
+      <div class="section">
+        <h2>自動同步</h2>
+        <p>兩個都打開後，在任何一台電腦做的變更，其他電腦會在下一次背景拉取時跟上。</p>
+        <div class="setting">
+          <div class="txt">變更後自動推送<small>安裝、更新、移除 skill 之後馬上推到 GitHub</small></div>
+          <label class="switch"><input type="checkbox" id="auto-push" aria-label="變更後自動推送"><span class="track"></span></label>
+        </div>
+        <div class="setting">
+          <div class="txt">背景自動拉取<small>用系統排程定時拉取並部署，紀錄在 <span class="mono">~/.lss/logs/pull.log</span></small></div>
+          <select class="field" id="schedule-every" style="width:auto" aria-label="拉取間隔"><option value="15m">每 15 分鐘</option><option value="30m" selected>每 30 分鐘</option><option value="1h">每小時</option><option value="3h">每 3 小時</option></select>
+          <label class="switch"><input type="checkbox" id="schedule" aria-label="背景自動拉取"><span class="track"></span></label>
+        </div>
+      </div>
+      <div class="section">
+        <h2>檢查</h2>
+        <p>遇到問題時先跑健康檢查，它會說明缺什麼、該怎麼修。</p>
+        <div class="toolbar">
+          <button class="btn" data-run="doctor"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>健康檢查</button>
+          <button class="btn" data-run="audit"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>掃描全部 skills</button>
+          <button class="btn" data-run="status">比對 GitHub</button>
+        </div>
+      </div>
+      <div class="section"><h2>這台電腦</h2><dl class="kv" id="info"></dl></div>
+    </section>
+  </main>
+</div>
+
+<div class="console" id="console" hidden role="status" aria-live="polite">
+  <header><span class="spinner" id="console-spin" hidden></span><strong id="console-title"></strong><button class="btn quiet icon" id="console-close" aria-label="關閉輸出"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header>
+  <pre id="console-body"></pre>
+</div>
+
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <input class="field" id="ask-input" autocomplete="off" spellcheck="false" aria-labelledby="ask-title">
+    <div class="acts"><button class="btn quiet" value="cancel">取消</button><button class="btn primary" id="ask-ok" value="ok"></button></div>
+  </form>
+</dialog>
 
 <script>
 const TOKEN = location.hash.slice(1);
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let state = null, busy = false;
+const icon = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const OS = { darwin: "macOS", windows: "Windows", linux: "Linux" };
+const when = (t) => new Date(t).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+let state = null, busy = false, tab = "skills", selected = null, filter = "";
 
 async function api(path, body) {
-  const res = await fetch(path, {
-    method: body ? "POST" : "GET",
-    headers: { "X-LSS-Token": TOKEN, "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(await res.text() || res.statusText);
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-LSS-Token": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
   return res.json();
 }
-
-function splitArgs(s) { return s.match(/"[^"]*"|\S+/g).map((x) => x.replace(/^"|"$/g, "")); }
+const splitArgs = (s) => s.match(/"[^"]*"|\S+/g).map((x) => x.replace(/^"|"$/g, ""));
 
 async function run(args, title) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  $("#log").classList.add("show");
-  $("#log-title").textContent = title || "lss " + args.join(" ");
-  $("#log-body").textContent = "執行中…";
+  const label = title || "lss " + args.join(" ");
+  document.querySelectorAll("main button, aside button, main input, main select").forEach((b) => (b.disabled = true));
+  $("#console").hidden = false; $("#console-spin").hidden = false;
+  $("#console-title").textContent = label + "…";
+  $("#console-body").textContent = "";
   try {
     const r = await api("/api/run", { args });
-    $("#log-body").textContent = (r.output || "") + (r.error ? "\n✗ " + r.error : "\n✓ 完成");
+    $("#console-body").textContent = (r.output || "").trimEnd() + (r.error ? "\n\n" + r.error : "");
+    $("#console-title").textContent = (r.error ? "沒有完成：" : "完成：") + label;
   } catch (e) {
-    $("#log-body").textContent = "✗ " + e.message;
+    $("#console-title").textContent = "沒有完成：" + label;
+    $("#console-body").textContent = e.message;
   } finally {
-    busy = false;
-    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    busy = false; $("#console-spin").hidden = true;
+    document.querySelectorAll("button, input, select").forEach((b) => (b.disabled = false));
     await refresh();
   }
 }
 
-function sourceText(s) {
-  if (s.source === "local") return '<span class="chip">本機</span>';
-  let t = s.source.replace(/^github\.com\//, "");
-  if (s.path) t += "/" + s.path;
-  if (s.ref) t += "@" + s.ref;
-  return `<span class="mono">${esc(t)}</span>` + (s.commit ? ` <span class="muted mono">${esc(s.commit.slice(0, 7))}</span>` : "");
+function ask(title, text, okLabel, value = "") {
+  return new Promise((resolve) => {
+    $("#ask-title").textContent = title; $("#ask-text").textContent = text;
+    $("#ask-ok").textContent = okLabel;
+    $("#ask-ok").classList.toggle("danger", value === null);
+    const input = $("#ask-input");
+    input.hidden = value === null; input.value = value ?? "";
+    const d = $("#ask");
+    d.onclose = () => resolve(d.returnValue === "ok" ? (value === null ? true : input.value.trim()) : null);
+    d.returnValue = ""; d.showModal();
+    if (value !== null) input.focus();
+  });
 }
 
-function skillRows(list, project) {
-  if (!list.length) return `<tr><td colspan="4" class="empty">還沒有 skill。上面貼一個來源試試，例如 <span class="mono">anthropics/skills/skills/pdf</span></td></tr>`;
-  const p = project ? ["-p"] : [];
-  return list.map((s) => {
-    const chips = [];
-    if (s.high) chips.push(`<span class="chip bad">高風險 ${s.high}</span>`);
-    else if (s.medium) chips.push(`<span class="chip warn">注意 ${s.medium}</span>`);
-    if (s.pinned) chips.push('<span class="chip">已固定版本</span>');
-    if (s.excluded) chips.push('<span class="chip warn">這台不使用</span>');
-    if (s.targets && s.targets.length) chips.push(`<span class="chip">只給 ${esc(s.targets.join(", "))}</span>`);
-    const acts = [`<button class="btn small" data-view="${esc(s.name)}" data-project="${project ? 1 : ""}">查看</button>`];
-    if (s.source !== "local") {
-      acts.push(`<button class="btn small" data-args='${esc(JSON.stringify([...p, "update", s.name]))}'>更新</button>`);
-      acts.push(`<button class="btn small" data-args='${esc(JSON.stringify([...p, s.pinned ? "unpin" : "pin", s.name]))}'>${s.pinned ? "取消固定" : "固定"}</button>`);
-    }
-    if (!project) acts.push(`<button class="btn small" data-args='${esc(JSON.stringify([s.excluded ? "include" : "exclude", s.name]))}'>${s.excluded ? "這台使用" : "這台不用"}</button>`);
-    acts.push(`<button class="btn small danger" data-confirm="確定要移除 ${esc(s.name)}？${project ? "" : "所有裝置都會一起移除。"}" data-args='${esc(JSON.stringify([...p, "remove", s.name]))}'>移除</button>`);
-    return `<tr><td><b>${esc(s.name)}</b><div class="desc">${esc(s.description)}</div></td><td>${sourceText(s)}</td><td>${chips.join("") || '<span class="chip ok">正常</span>'}</td><td class="actions">${acts.join(" ")}</td></tr>`;
-  }).join("");
+/* ---- rendering ---- */
+function sourceLabel(s) {
+  if (s.source === "local") return "自己寫的";
+  let t = s.source.replace(/^github\.com\//, "");
+  if (s.path) t += "/" + s.path;
+  return t;
+}
+function statusTags(s, project) {
+  const t = [];
+  if (s.high) t.push(`<span class="tag bad">${icon("alert")}${s.high} 項高風險</span>`);
+  else if (s.medium) t.push(`<span class="tag warn">${icon("alert")}${s.medium} 項要留意</span>`);
+  if (s.pinned) t.push(`<span class="tag">${icon("pin")}固定版本</span>`);
+  if (s.excluded && !project) t.push(`<span class="tag warn">這台不用</span>`);
+  if (!t.length) t.push(`<span class="tag ok">${icon("check")}可用</span>`);
+  return t.join("");
+}
+function skillList(list, project) {
+  const q = filter.toLowerCase();
+  const rows = list.filter((s) => !q || s.name.includes(q) || (s.description || "").toLowerCase().includes(q));
+  if (!list.length) return `<div class="empty"><strong>還沒有任何 skill</strong>按「安裝 skill」，貼上 <span class="mono">anthropics/skills/skills/pdf</span> 試試看。</div>`;
+  if (!rows.length) return `<div class="empty"><strong>沒有符合「${esc(filter)}」的 skill</strong>換個關鍵字，或清空搜尋。</div>`;
+  return `<div class="row head" role="presentation"><span>名稱</span><span>來源</span><span>狀態</span></div>` + rows.map((s) =>
+    `<button class="row" role="listitem" data-skill="${esc(s.name)}" data-project="${project ? 1 : ""}" aria-pressed="${!!(selected && selected.name === s.name && selected.project === project)}">
+      <span><span class="name">${esc(s.name)}</span><span class="desc">${esc(s.description)}</span></span>
+      <span class="src mono" title="${esc(sourceLabel(s))}">${esc(sourceLabel(s))}</span>
+      <span>${statusTags(s, project)}</span></button>`).join("");
+}
+
+function renderRail(st) {
+  const d = st.device;
+  const repo = st.remote ? st.remote.replace(/^https?:\/\/(\*\*\*@)?github\.com\//, "").replace(/\.git$/, "") : "";
+  const synced = st.remote && st.pushed && !st.ahead && !st.behind && !st.dirty;
+  const delta = st.remote && st.pushed && (st.ahead || st.behind) ? `<b>${st.ahead}</b> 待推送<br><b>${st.behind}</b> 待拉取` : "";
+  const others = st.devices.filter((v) => v.id !== d.id);
+  $("#rail").innerHTML =
+    `<li><span class="node hub"></span><span class="who">${st.remote ? "GitHub" : "尚未連接 GitHub"}<small class="mono">${esc(repo || "skills 只存在這台電腦")}</small></span><span></span></li>` +
+    `<li><span class="node me ${synced ? "synced" : ""}"></span><span class="who">${esc(d.name)}<small>這台，${esc(OS[d.os] || d.os)}</small></span><span class="delta">${delta}</span></li>` +
+    others.map((v) => `<li><span class="node"></span><span class="who">${esc(v.name)}<small>${esc(OS[v.os] || v.os)}</small></span><span></span></li>`).join("");
+  let note = !st.remote ? "連接 GitHub 後，其他電腦才拿得到。" : !st.pushed ? "還沒推送過，按「推送」上傳。" : st.dirty ? "有變更還沒推送。" : synced ? "和 GitHub 一致。" : "";
+  if (st.last_sync) note += `上次部署：${when(st.last_sync)}`;
+  $("#rail-note").textContent = note;
+  $("#btn-pull").disabled = $("#btn-push").disabled = !st.remote;
+}
+
+function renderDetail() {
+  const p = $("#detail"), wrap = $("#skills-wrap");
+  if (!selected || selected.project) { p.hidden = true; wrap.classList.remove("open"); return; }
+  const s = state.skills.find((x) => x.name === selected.name);
+  if (!s) { selected = null; return renderDetail(); }
+  const acts = [];
+  if (s.source !== "local") {
+    acts.push(`<button class="btn" data-args='${esc(JSON.stringify(["update", s.name]))}'>${icon("refresh")}更新</button>`);
+    acts.push(`<button class="btn" data-args='${esc(JSON.stringify([s.pinned ? "unpin" : "pin", s.name]))}'>${icon("pin")}${s.pinned ? "取消固定" : "固定版本"}</button>`);
+  }
+  acts.push(`<button class="btn" data-args='${esc(JSON.stringify([s.excluded ? "include" : "exclude", s.name]))}'>${s.excluded ? "在這台使用" : "這台不用"}</button>`);
+  acts.push(`<button class="btn danger" data-remove="${esc(s.name)}">移除</button>`);
+  p.innerHTML = `<header><div class="top"><h2>${esc(s.name)}</h2><button class="btn quiet icon" id="detail-close" aria-label="關閉詳細資料">${icon("x")}</button></div>
+      <p class="muted" style="margin:8px 0 0;font-size:14px">${esc(s.description || "沒有說明")}</p>
+      <div class="acts">${acts.join("")}</div></header>
+    <div class="body">
+      <dl><dt>來源</dt><dd class="mono">${esc(sourceLabel(s))}${s.ref ? "@" + esc(s.ref) : ""}</dd>
+      ${s.commit ? `<dt>版本</dt><dd class="mono">${esc(s.commit.slice(0, 12))}</dd>` : ""}
+      ${s.updated_at ? `<dt>更新於</dt><dd>${esc(when(s.updated_at))}</dd>` : ""}
+      ${s.targets && s.targets.length ? `<dt>只給</dt><dd>${esc(s.targets.join(", "))}</dd>` : ""}</dl>
+      <div id="detail-findings"></div>
+      <h3>SKILL.md</h3><pre class="doc" id="detail-doc">讀取中…</pre></div>`;
+  p.hidden = false; wrap.classList.add("open");
+  api(`/api/skill?name=${encodeURIComponent(s.name)}&project=0`).then((r) => {
+    $("#detail-doc").textContent = r.content;
+    const f = r.findings || [];
+    $("#detail-findings").innerHTML = f.length ? `<h3>安全掃描</h3>` + f.map((x) =>
+      `<div class="finding"><span class="tag ${x.severity === "high" ? "bad" : "warn"}">${x.severity === "high" ? "高風險" : "要留意"}</span>${esc(x.text)}<div class="where">${esc(x.file)} 第 ${x.line} 行，規則 ${esc(x.rule)}</div></div>`).join("") : "";
+  }).catch((e) => ($("#detail-doc").textContent = "讀不到內容：" + e.message));
 }
 
 function render() {
   const st = state;
-  const setup = !st.initialized;
-  $("#setup").hidden = !setup;
-  document.querySelectorAll("nav, #btn-pull, #btn-push, #sync").forEach((e) => (e.style.display = setup ? "none" : ""));
-  if (setup) { document.querySelectorAll("main > section[id^=tab-]").forEach((s) => (s.hidden = true)); return; }
-  showTab(currentTab);
+  $("#setup").hidden = st.initialized;
+  $("#app").hidden = !st.initialized;
+  if (!st.initialized) return;
+  document.querySelectorAll("nav.side button").forEach((b) => (b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  document.querySelectorAll(".page").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
+  $("#n-skills").textContent = st.skills.length;
+  $("#n-agents").textContent = st.targets.filter((t) => t.enabled).length;
+  $("#n-devices").textContent = st.devices.length;
+  renderRail(st);
+  $("#skills").innerHTML = skillList(st.skills, false);
+  renderDetail();
 
-  const d = st.device;
-  $("#device").textContent = `${d.name} · ${{ darwin: "macOS", windows: "Windows", linux: "Linux" }[d.os] || d.os}`;
-  let dot = "warn", text;
-  if (!st.remote) text = "尚未連接 GitHub";
-  else if (!st.pushed) text = "尚未推送";
-  else if (st.ahead || st.behind) text = `${st.ahead} 個待推送、${st.behind} 個待拉取`;
-  else { dot = "ok"; text = "已與 GitHub 同步"; }
-  if (st.dirty) text += "（有未提交變更）";
-  $("#sync").innerHTML = `<span class="dot ${dot}"></span><span>${esc(text)}</span>`;
+  $("#targets").innerHTML = st.targets.map((t) => `<div class="agent">
+      <label class="switch"><input type="checkbox" data-target="${esc(t.name)}" ${t.enabled ? "checked" : ""} aria-label="把 skills 交給 ${esc(t.label)}"><span class="track"></span></label>
+      <div class="label">${esc(t.label)}<small>${t.detected ? "這台電腦有安裝" : "沒偵測到安裝"}</small></div>
+      <div class="path"><span class="mono" title="${esc(t.path)}">${esc(t.path)}</span>${t.custom ? '<span class="tag">自訂</span>' : ""}<button class="btn quiet" data-path="${esc(t.name)}" data-current="${esc(t.path)}">變更</button></div>
+      <select class="field mode" data-mode="${esc(t.name)}" aria-label="${esc(t.label)} 的放置方式">${[["", "跟隨裝置"], ["auto", "自動"], ["link", "連結"], ["copy", "複製"]].map(([v, l]) => `<option value="${v}" ${(t.mode || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    </div>`).join("");
 
-  $("#skill-count").textContent = `(${st.skills.length})`;
-  $("#skills").innerHTML = skillRows(st.skills, false);
+  $("#devices").innerHTML = st.devices.map((v) => {
+    const on = Object.entries(v.targets || {}).filter(([, t]) => t.enabled).map(([n]) => `<span class="tag">${esc(n)}</span>`).join("") || '<span class="muted">沒有啟用 agent</span>';
+    const ex = (v.exclude || []).map((n) => `<span class="tag warn">${esc(n)}</span>`).join("");
+    return `<div class="row"><span><span class="name">${esc(v.name)}${v.id === st.device.id ? ' <span class="tag ok">這台</span>' : ""}</span><span class="desc mono">${esc(v.id)}</span></span><span>${esc(OS[v.os] || v.os)} ${esc(v.arch || "")}</span><span>${on}${ex ? `<br><span class="muted" style="font-size:12.5px">這台不用：</span>${ex}` : ""}</span></div>`;
+  }).join("");
 
-  $("#targets").innerHTML = st.targets.map((t) => `<tr>
-    <td><input type="checkbox" aria-label="啟用 ${esc(t.label)}" data-target="${esc(t.name)}" ${t.enabled ? "checked" : ""}></td>
-    <td><b>${esc(t.label)}</b> <span class="muted mono">${esc(t.name)}</span>${t.detected ? ' <span class="chip ok">已偵測</span>' : ' <span class="chip">未偵測</span>'}</td>
-    <td class="mono">${esc(t.path)}${t.custom ? ' <span class="chip">自訂</span>' : ""} <button class="btn small" data-path="${esc(t.name)}">變更</button></td>
-    <td><select data-mode="${esc(t.name)}">${["", "auto", "link", "copy"].map((m) => `<option value="${m}" ${(t.mode || "") === m ? "selected" : ""}>${{ "": "跟隨裝置", auto: "自動", link: "連結", copy: "複製" }[m]}</option>`).join("")}</select></td>
-  </tr>`).join("");
-
-  $("#devices").innerHTML = st.devices.map((v) => `<tr>
-    <td><b>${esc(v.name)}</b>${v.id === d.id ? ' <span class="chip ok">這台</span>' : ""}<div class="muted mono">${esc(v.id)}</div></td>
-    <td>${esc(v.os)}/${esc(v.arch || "")}</td>
-    <td>${Object.entries(v.targets || {}).filter(([, t]) => t.enabled).map(([n]) => `<span class="chip">${esc(n)}</span>`).join("") || "—"}</td>
-    <td>${(v.exclude || []).map((n) => `<span class="chip warn">${esc(n)}</span>`).join("") || "—"}</td></tr>`).join("");
-
-  $("#auto-push").checked = !!d.auto_push;
+  $("#auto-push").checked = !!st.device.auto_push;
   $("#schedule").checked = !!st.schedule;
-  $("#info").innerHTML = `版本 ${esc(st.version)}<br>Hub：${esc(st.hub)}<br>GitHub：${esc(st.remote || "（未設定）")}<br>上次部署：${esc(st.last_sync || "—")}`;
+  $("#info").innerHTML = `<dt>名稱</dt><dd>${esc(st.device.name)}（${esc(OS[st.device.os] || st.device.os)}）</dd><dt>lss 版本</dt><dd class="mono">${esc(st.version)}</dd><dt>本機 hub</dt><dd class="mono">${esc(st.hub)}</dd><dt>GitHub</dt><dd class="mono">${esc(st.remote || "尚未連接")}</dd>`;
 
-  const p = st.project;
-  $("#project-box").innerHTML = p
-    ? `<h2>專案 skills：<span class="mono">${esc(p.root)}</span></h2>
-       <p class="hint">這些 skills 存在專案的 <span class="mono">.lss/</span>，並複製到 ${p.targets.map((t) => `<span class="chip">${esc(t)}</span>`).join("")} 的專案資料夾。請連同程式碼一起 commit，隊友不裝 lss 也能用。</p>
-       <div class="row" style="margin:12px 0"><div class="grow"><input type="text" id="pinstall-src" placeholder="要安裝到這個專案的來源"></div><button class="btn primary" id="pinstall-go">安裝到專案</button><button class="btn" data-args='["-p","sync"]'>重新部署</button></div>
-       <table><thead><tr><th>名稱</th><th>來源</th><th>狀態</th><th></th></tr></thead><tbody>${skillRows(p.skills, true)}</tbody></table>`
-    : `<h2>專案 skills</h2><p>在終端機切到專案資料夾後執行 <span class="mono">lss init -p</span>，再從那個資料夾執行 <span class="mono">lss ui</span>，這裡就會顯示該專案的 skills。</p><p class="hint">專案 skills 會跟著程式碼 repo 走，適合團隊共用。</p>`;
-}
-
-let currentTab = "skills";
-function showTab(name) {
-  currentTab = name;
-  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
-  document.querySelectorAll("main > section[id^=tab-]").forEach((s) => (s.hidden = s.id !== "tab-" + name));
+  const pr = st.project;
+  $("#project-box").innerHTML = pr ? `<div class="page-head"><h1>專案 skills</h1>
+      <p>存在 <span class="mono">${esc(pr.root)}/.lss</span>，並複製到 ${pr.targets.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}的專案資料夾。跟程式碼一起 commit，隊友不裝 lss 也能用。</p></div>
+      <form class="install" id="pinstall"><div><label class="lbl" for="pinstall-src">安裝到這個專案</label><input class="field mono" id="pinstall-src" placeholder="anthropics/skills/skills/frontend-design" autocomplete="off" spellcheck="false"></div><span></span><button class="btn primary" type="submit">安裝</button></form>
+      <div class="table" role="list">${skillList(pr.skills, true)}</div>
+      <div class="toolbar"><button class="btn quiet" data-args='["-p","sync"]'>重新部署到專案資料夾</button></div>`
+    : `<div class="page-head"><h1>專案 skills</h1><p>讓 skills 跟著程式碼 repo 走，適合團隊共用。在終端機切到專案資料夾執行 <span class="mono">lss init -p</span>，再從那裡執行 <span class="mono">lss</span>，這一頁就會顯示那個專案的 skills。</p></div>`;
 }
 
 async function refresh() {
   try { state = await api("/api/state"); render(); }
-  catch (e) { document.body.innerHTML = `<main><div class="card"><h2>無法連線</h2><p>${esc(e.message)}</p><p class="hint">請回到終端機重新執行 <span class="mono">lss ui</span>，並使用它印出的網址。</p></div></main>`; }
+  catch (e) {
+    document.body.innerHTML = `<div class="setup"><h1>連不上 lss</h1><p>${esc(e.message)}</p><p>回到終端機重新執行 <span class="mono">lss</span>，並使用它印出的新網址。</p></div>`;
+  }
 }
 
-async function view(name, project) {
-  const r = await api(`/api/skill?name=${encodeURIComponent(name)}&project=${project ? 1 : 0}`);
-  $("#viewer-title").textContent = name + "/SKILL.md";
-  $("#viewer-findings").innerHTML = (r.findings || []).length
-    ? `<div style="padding:12px 16px;border-bottom:1px solid var(--line)">${r.findings.map((f) => `<div><span class="chip ${f.severity === "high" ? "bad" : "warn"}">${f.severity === "high" ? "高風險" : "注意"}</span><span class="mono">${esc(f.file)}:${f.line} [${esc(f.rule)}] ${esc(f.text)}</span></div>`).join("")}</div>` : "";
-  $("#viewer-body").textContent = r.content;
-  $("#viewer").showModal();
-}
-
-document.addEventListener("click", (e) => {
+/* ---- events ---- */
+document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.tab) return showTab(b.dataset.tab);
-  if (b.dataset.view) return view(b.dataset.view, b.dataset.project === "1");
+  if (!b || b.closest("dialog")) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; return render(); }
+  if (b.dataset.skill) {
+    if (b.dataset.project === "1") return; // project rows have no panel
+    selected = selected && selected.name === b.dataset.skill ? null : { name: b.dataset.skill, project: false };
+    return render();
+  }
   if (b.dataset.run) return run(splitArgs(b.dataset.run));
-  if (b.dataset.args) {
-    if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
-    return run(JSON.parse(b.dataset.args));
+  if (b.dataset.args) return run(JSON.parse(b.dataset.args));
+  if (b.dataset.remove) {
+    const ok = await ask(`移除 ${b.dataset.remove}？`, "所有連到同一個 GitHub repo 的電腦都會一起移除。", "移除", null);
+    if (ok) { selected = null; run(["remove", b.dataset.remove], "移除 " + b.dataset.remove); }
+    return;
   }
   if (b.dataset.path) {
-    const v = prompt(`${b.dataset.path} 在這台裝置的 skills 資料夾（輸入 default 還原預設）`);
+    const v = await ask(`${b.dataset.path} 的 skills 資料夾`, "只改這台電腦。輸入 default 會還原成預設位置。", "儲存", b.dataset.current);
     if (v) run(["targets", "path", b.dataset.path, v]);
     return;
   }
   switch (b.id) {
-    case "btn-pull": return run(["pull"]);
-    case "btn-push": return run(["push"]);
-    case "log-close": return $("#log").classList.remove("show");
-    case "viewer-close": return $("#viewer").close();
-    case "install-go": {
-      const src = $("#install-src").value.trim();
-      if (!src) return;
-      const pick = $("#install-pick").value.trim();
-      const args = ["install", src];
-      if (pick === "*") args.push("--all"); else if (pick) args.push("--skill", pick);
-      return run(args);
-    }
-    case "pinstall-go": {
-      const src = $("#pinstall-src").value.trim();
-      if (src) run(["-p", "install", src, "--all"]);
+    case "btn-pull": return run(["pull"], "從 GitHub 拉取");
+    case "btn-push": return run(["push"], "推送到 GitHub");
+    case "console-close": $("#console").hidden = true; return;
+    case "detail-close": selected = null; return render();
+    case "toggle-install": {
+      const f = $("#install"); f.hidden = !f.hidden; b.setAttribute("aria-expanded", !f.hidden);
+      if (!f.hidden) $("#install-src").focus();
       return;
     }
     case "btn-new": {
-      const n = prompt("新 skill 的名稱（小寫英文、數字、連字號）");
-      if (n) run(["new", n.trim()]);
+      const n = await ask("寫一個新的 skill", "名稱只能用小寫英文、數字和連字號，例如 code-review。", "建立", "");
+      if (n) run(["new", n], "建立 " + n);
       return;
     }
     case "setup-go": case "setup-local": {
-      const args = ["init"];
-      const repo = $("#setup-repo").value.trim(), name = $("#setup-name").value.trim();
+      const args = ["init"], repo = $("#setup-repo").value.trim(), name = $("#setup-name").value.trim();
       if (b.id === "setup-go") { if (!repo) return $("#setup-repo").focus(); args.push("--repo", repo); }
       if (name) args.push("--name", name);
-      return run(args, "建立 hub");
+      return run(args, b.id === "setup-go" ? "連接 GitHub" : "建立本機 hub");
     }
   }
+});
+
+document.addEventListener("submit", (e) => {
+  if (e.target.id === "install") {
+    e.preventDefault();
+    const src = $("#install-src").value.trim(); if (!src) return $("#install-src").focus();
+    const pick = $("#install-pick").value.trim(), args = ["install", src];
+    if (pick === "*") args.push("--all"); else if (pick) args.push("--skill", pick.replace(/\s+/g, ""));
+    run(args, "安裝 " + src);
+  } else if (e.target.id === "pinstall") {
+    e.preventDefault();
+    const src = $("#pinstall-src").value.trim(); if (src) run(["-p", "install", src, "--all"], "安裝到專案：" + src);
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "filter") { filter = e.target.value.trim(); $("#skills").innerHTML = skillList(state.skills, false); }
 });
 
 document.addEventListener("change", (e) => {
@@ -357,6 +606,14 @@ document.addEventListener("change", (e) => {
   else if (el.dataset.mode !== undefined && el.tagName === "SELECT") run(["targets", "mode", el.value || "default", el.dataset.mode]);
   else if (el.id === "auto-push") run(["config", "auto-push", el.checked ? "on" : "off"]);
   else if (el.id === "schedule") run(el.checked ? ["schedule", "on", "--every", $("#schedule-every").value] : ["schedule", "off"]);
+  else if (el.id === "schedule-every" && $("#schedule").checked) run(["schedule", "on", "--every", el.value]);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+    if (!$("#console").hidden) $("#console").hidden = true;
+    else if (selected) { selected = null; render(); }
+  }
 });
 
 refresh();

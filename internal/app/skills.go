@@ -144,7 +144,11 @@ func (a *App) cmdInstall(args []string) error {
 	if err := a.save(c, "lss: install "+strings.Join(installed, ", ")); err != nil {
 		return err
 	}
-	a.printf("Installed %d skill(s). Run `lss push` to share with your other devices.\n", len(installed))
+	if c.project != "" {
+		a.printf("Installed %d skill(s). Commit .lss/ and the agent folders to share them with your team.\n", len(installed))
+	} else {
+		a.printf("Installed %d skill(s). Run `lss push` to share with your other devices.\n", len(installed))
+	}
 	if *noSync {
 		return nil
 	}

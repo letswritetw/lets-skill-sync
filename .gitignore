@@ -2,3 +2,4 @@
 /lss.exe
 /lss-bin*
 /dist/
+__pycache__/
