@@ -77,7 +77,7 @@ jobs:
           set "LSS_NO_LAUNCH=1"
           for /f "delims=" %%i in ('powershell -NoProfile -Command "'file:///' + ((Resolve-Path dist).Path -replace '\\','/')"') do set "LSS_DOWNLOAD_BASE=%%i"
           set "LSS_INSTALLER=%CD%\install.ps1"
-          call packaging\install-lss-windows.cmd
+          call packaging\windows\install-lss-windows.cmd
       - name: smoke
         shell: pwsh
         run: |
@@ -91,3 +91,55 @@ jobs:
           & $exe schedule on --every 15m; if ($LASTEXITCODE) { exit 1 }
           schtasks /Query /TN "lets-skill-sync pull"; if ($LASTEXITCODE) { exit 1 }
           & $exe schedule off; if ($LASTEXITCODE) { exit 1 }
+
+  package-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build the installer wizard
+        run: |
+          for a in arm64 amd64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -ldflags "-X github.com/letswritetw/lets-skill-sync/internal/app.Version=v0.0.0-ci" -o "lss-$a" ./cmd/lss; done
+          packaging/macos/build-pkg.sh v0.0.0-ci lss-arm64 lss-amd64 dist/lss-macos.pkg
+          pkgutil --check-signature dist/lss-macos.pkg || true
+      - name: install it like a person would
+        run: |
+          sudo installer -pkg dist/lss-macos.pkg -target /
+          /usr/local/bin/lss version
+          lipo -archs /usr/local/bin/lss
+          test -x "/Applications/Lets Skill Sync.app/Contents/MacOS/lets-skill-sync"
+          plutil -lint "/Applications/Lets Skill Sync.app/Contents/Info.plist"
+          pkgutil --pkgs | grep tw.letswrite.lss
+
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: build the installer wizard
+        shell: pwsh
+        run: |
+          go build -ldflags "-X github.com/letswritetw/lets-skill-sync/internal/app.Version=v0.0.0-ci" -o lss.exe ./cmd/lss
+          ./packaging/windows/build-msi.ps1 -Version v0.0.0-ci -Exe lss.exe -Arch x64 -Out dist/lss-windows-x64.msi
+      - name: install, check, uninstall
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec -ArgumentList "/i", "dist\lss-windows-x64.msi", "/qn", "/l*v", "install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; exit 1 }
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\lss\lss.exe"
+          & $exe version; if ($LASTEXITCODE) { exit 1 }
+          $path = [Environment]::GetEnvironmentVariable("Path", "User")
+          if (-not ($path -like "*Programs\lss*")) { throw "not on the user PATH: $path" }
+          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\lets-skill-sync.lnk"
+          if (-not (Test-Path $lnk)) { throw "no Start menu shortcut" }
+          $p = Start-Process msiexec -ArgumentList "/x", "dist\lss-windows-x64.msi", "/qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path $exe) { throw "uninstall left lss.exe behind" }
+          "install and uninstall ok"

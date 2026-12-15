@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>lets-skill-sync @VERSION@</title>
+  <license file="LICENSE.txt"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_localSystem="true"/>
+  <choices-outline>
+    <line choice="default"><line choice="tw.letswrite.lss"/></line>
+  </choices-outline>
+  <choice id="default"/>
+  <choice id="tw.letswrite.lss" visible="false">
+    <pkg-ref id="tw.letswrite.lss"/>
+  </choice>
+  <pkg-ref id="tw.letswrite.lss" version="@VERSION@" onConclusion="none">lss-component.pkg</pkg-ref>
+</installer-gui-script>

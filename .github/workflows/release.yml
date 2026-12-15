@@ -13,8 +13,11 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      skip: ${{ steps.v.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
       - name: pick version
@@ -35,14 +38,68 @@ jobs:
         with:
           go-version-file: go.mod
       - if: steps.v.outputs.skip == 'false'
-        run: go test -count=1 ./...
-      - if: steps.v.outputs.skip == 'false'
-        run: scripts/build-release.sh "${{ steps.v.outputs.version }}"
-      - name: Publish release
+        run: go test -count=1 ./... && scripts/build-release.sh "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v4
         if: steps.v.outputs.skip == 'false'
+        with:
+          name: dist
+          path: dist/
+
+  pkg:
+    needs: build
+    if: needs.build.outputs.skip == 'false'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          for a in arm64 amd64; do mkdir -p "x/$a" && tar -xzf "dist/lss_darwin_$a.tar.gz" -C "x/$a"; done
+          mkdir -p out && packaging/macos/build-pkg.sh "${{ needs.build.outputs.version }}" x/arm64/lss x/amd64/lss out/lss-macos.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: out/
+
+  msi:
+    needs: build
+    if: needs.build.outputs.skip == 'false'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - shell: pwsh
+        run: |
+          foreach ($a in @(@("amd64", "x64"), @("arm64", "arm64"))) {
+            Expand-Archive "dist/lss_windows_$($a[0]).zip" -DestinationPath "x/$($a[0])"
+            ./packaging/windows/build-msi.ps1 -Version "${{ needs.build.outputs.version }}" -Exe "x/$($a[0])/lss.exe" -Arch $a[1] -Out "out/lss-windows-$($a[1]).msi"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi
+          path: out/*.msi
+
+  publish:
+    needs: [build, pkg, msi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.version }}
+          V: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$V" dist/*.tar.gz dist/*.zip dist/*.cmd dist/checksums.txt \
-            --target "$GITHUB_SHA" --title "$V" --generate-notes
+          cd assets && rm -f checksums.txt
+          sha256sum lss_* lss-* install-lss-* > checksums.txt && cat checksums.txt
+          gh release create "$V" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$V" --generate-notes
