@@ -61,7 +61,9 @@ func (a *App) Run(args []string) error {
 	if a.project && !projectOK[cmd] {
 		return fmt.Errorf("%w: `lss %s` does not work with -p", ErrUsage, cmd)
 	}
-	if !readOnly[cmd] {
+	// `update --check` only reads the hub and can take minutes on slow
+	// networks, so it must not hold up installs or background pulls.
+	if !readOnly[cmd] && !((cmd == "update" || cmd == "up") && contains(rest, "--check")) {
 		unlock, err := lock(func() { fmt.Fprintln(a.Err, "Waiting for another lss command (maybe a background pull) to finish...") })
 		if err != nil {
 			return err
@@ -129,7 +131,7 @@ Setup
 Skills
   lss install <source> [--skill a,b | --all]           owner/repo, owner/repo/path, GitHub URL, git URL, ./folder
   lss new <name>                                       start a new skill in the hub
-  lss update [name...] [--check]                       refresh skills from their sources
+  lss update [name...] [--check]                       refresh skills from their sources (--check: only look)
   lss remove <name...>                                 delete skills from the hub
   lss list                                             show skills and where they came from
   lss pin|unpin <name>                                 freeze a skill at its current commit
@@ -150,6 +152,7 @@ Devices (GitHub)
   lss status                                           hub vs GitHub, and what sync would change
   lss devices                                          list registered devices
   lss config [auto-push on|off]                        push automatically after every change
+  lss config auto-update daily|weekly|12h|off          let this device update skills from GitHub on its pulls
   lss schedule on [--every 30m] | off | status         pull and sync in the background
 
 Project skills (travel with a code repo; add -p to most commands)
@@ -169,6 +172,31 @@ Environment: LSS_HOME (default ~/.lss)
 type localState struct {
 	DeviceID string `json:"device_id"`
 	LastSync string `json:"last_sync,omitempty"`
+	// Updates caches the last `lss update --check` (or automatic update) so
+	// the interface can mark skills that have a newer version upstream.
+	Updates *updateCache `json:"updates,omitempty"`
+}
+
+type updateCache struct {
+	CheckedAt string                   `json:"checked_at"`
+	Skills    map[string]pendingUpdate `json:"skills,omitempty"`
+}
+
+// pendingUpdate is one skill whose source has changed since From was installed.
+type pendingUpdate struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// patchState re-reads device.json, applies fn and writes it back, so a long
+// update check does not overwrite what a sync saved in the meantime.
+func patchState(fn func(*localState)) error {
+	s, err := loadState()
+	if err != nil {
+		return err
+	}
+	fn(s)
+	return saveState(s)
 }
 
 func statePath() (string, error) {

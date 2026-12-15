@@ -168,13 +168,44 @@ func (a *App) cmdUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
-	selected := map[string]bool{}
 	for _, n := range pos {
 		if c.man.Skills[n] == nil {
 			return fmt.Errorf("unknown skill %q", n)
 		}
+	}
+	r, err := a.refreshSkills(c, pos, *check, *allowRisky)
+	if err != nil {
+		return err
+	}
+	if !*check {
+		a.printf("%d skill(s) updated\n", len(r.updated))
+		if !*noSync && len(r.updated) > 0 {
+			if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
+				return err
+			}
+		}
+	}
+	if len(r.failures) > 0 {
+		return fmt.Errorf("%d source(s) could not be updated", len(r.failures))
+	}
+	return nil
+}
+
+type refreshResult struct {
+	updated  []string                 // changed (or, with check, changeable) skills
+	pending  map[string]pendingUpdate // with check: what is waiting upstream
+	failures []string
+}
+
+// refreshSkills compares skills with their sources and, unless check is
+// set, copies the new versions into the hub and commits them. It records
+// what it found in device.json for the interface.
+func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*refreshResult, error) {
+	selected := map[string]bool{}
+	for _, n := range only {
 		selected[n] = true
 	}
+	res := &refreshResult{pending: map[string]pendingUpdate{}}
 
 	// group skills by (source, ref) so each repo is cloned once
 	type key struct{ src, ref string }
@@ -199,13 +230,11 @@ func (a *App) cmdUpdate(args []string) error {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i].src < keys[j].src })
 
-	var updated []string
-	var failures []string
 	for _, k := range keys {
 		src := source.FromManifest(k.src, "", k.ref)
 		f, err := source.Fetch(src)
 		if err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %s", k.src, firstLine(err.Error())))
+			res.failures = append(res.failures, fmt.Sprintf("%s: %s", k.src, firstLine(err.Error())))
 			continue
 		}
 		sort.Strings(groups[k])
@@ -213,33 +242,35 @@ func (a *App) cmdUpdate(args []string) error {
 			info := c.man.Skills[name]
 			dir := filepath.Join(f.Root, filepath.FromSlash(info.Path))
 			if _, err := os.Stat(filepath.Join(dir, skill.FileName)); err != nil {
-				failures = append(failures, fmt.Sprintf("%s: %s no longer exists in %s", name, info.Path, k.src))
+				res.failures = append(res.failures, fmt.Sprintf("%s: %s no longer exists in %s", name, info.Path, k.src))
 				continue
 			}
 			newHash, err := fsutil.HashDir(dir, hubSkip)
 			if err != nil {
-				return err
+				f.Close()
+				return nil, err
 			}
 			oldHash, _ := fsutil.HashDir(c.hub.SkillPath(name), hubSkip)
 			if newHash == oldHash {
-				if f.Commit != "" && f.Commit != info.Commit && !*check {
+				if f.Commit != "" && f.Commit != info.Commit && !check {
 					info.Commit = f.Commit // upstream moved but this skill did not change
 				}
 				a.printf("  ok       %s\n", name)
 				continue
 			}
-			if *check {
+			if check {
 				a.printf("  update   %s  %s → %s\n", name, shortCommit(info.Commit), shortCommit(f.Commit))
-				updated = append(updated, name)
+				res.updated = append(res.updated, name)
+				res.pending[name] = pendingUpdate{From: info.Commit, To: f.Commit}
 				continue
 			}
-			if err := a.checkSkill(name, dir, *allowRisky); err != nil {
-				failures = append(failures, err.Error())
+			if err := a.checkSkill(name, dir, allowRisky); err != nil {
+				res.failures = append(res.failures, err.Error())
 				continue
 			}
 			if err := fsutil.ReplaceDir(dir, c.hub.SkillPath(name), hubSkip); err != nil {
 				f.Close()
-				return err
+				return nil, err
 			}
 			a.printf("  updated  %s  %s → %s\n", name, shortCommit(info.Commit), shortCommit(f.Commit))
 			info.Commit = f.Commit
@@ -247,37 +278,59 @@ func (a *App) cmdUpdate(args []string) error {
 			if m, err := skill.ReadMeta(c.hub.SkillPath(name)); err == nil && m.Description != "" {
 				info.Description = trunc(m.Description, 200)
 			}
-			updated = append(updated, name)
+			res.updated = append(res.updated, name)
 		}
 		f.Close()
 	}
-	for _, fl := range failures {
+	for _, fl := range res.failures {
 		a.printf("  failed   %s\n", fl)
 	}
-	if *check {
-		a.printf("%d update(s) available\n", len(updated))
-		return nil
+	if c.project == "" {
+		a.rememberUpdates(only, check, res)
+	}
+	if check {
+		a.printf("%d update(s) available\n", len(res.updated))
+		return res, nil
 	}
 	if err := c.hub.SaveManifest(c.man); err != nil {
-		return err
+		return nil, err
 	}
 	msg := "lss: refresh sources"
-	if len(updated) > 0 {
-		msg = "lss: update " + strings.Join(updated, ", ")
+	if len(res.updated) > 0 {
+		msg = "lss: update " + strings.Join(res.updated, ", ")
 	}
 	if err := a.save(c, msg); err != nil {
-		return err
+		return nil, err
 	}
-	a.printf("%d skill(s) updated\n", len(updated))
-	if !*noSync && len(updated) > 0 {
-		if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
-			return err
+	return res, nil
+}
+
+// rememberUpdates stores what a check found (or clears what an update
+// applied) in device.json.
+func (a *App) rememberUpdates(only []string, check bool, res *refreshResult) {
+	patchState(func(s *localState) {
+		if s.Updates == nil {
+			s.Updates = &updateCache{}
 		}
-	}
-	if len(failures) > 0 {
-		return fmt.Errorf("%d source(s) could not be updated", len(failures))
-	}
-	return nil
+		if s.Updates.Skills == nil || (check && len(only) == 0) {
+			s.Updates.Skills = map[string]pendingUpdate{}
+		}
+		for _, n := range only {
+			delete(s.Updates.Skills, n)
+		}
+		if check {
+			for n, p := range res.pending {
+				s.Updates.Skills[n] = p
+			}
+		} else {
+			for _, n := range res.updated {
+				delete(s.Updates.Skills, n)
+			}
+		}
+		if len(only) == 0 {
+			s.Updates.CheckedAt = now()
+		}
+	})
 }
 
 func (a *App) cmdRemove(args []string) error {

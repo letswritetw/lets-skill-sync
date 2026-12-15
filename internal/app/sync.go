@@ -166,7 +166,7 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 	a.printf("\n")
 	if !o.dryRun && len(errs) == 0 && c.project == "" {
 		c.state.LastSync = time.Now().UTC().Format(time.RFC3339)
-		saveState(c.state)
+		patchState(func(s *localState) { s.LastSync = c.state.LastSync })
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("sync failed:\n  %s", strings.Join(errs, "\n  "))
@@ -296,10 +296,58 @@ func (a *App) cmdPull(args []string) error {
 			a.printf("  %s\n", l)
 		}
 	}
+	if c.project == "" {
+		a.autoUpdate(c)
+	}
 	if *noSync {
 		return nil
 	}
 	return a.syncDevice(c, syncOpts{})
+}
+
+// autoUpdateEvery is how often the auto-update device refreshes skills, and
+// whether this device is that device at all.
+func autoUpdateEvery(c *ctx) (time.Duration, bool) {
+	au := c.man.AutoUpdate
+	if au == nil || au.Device != c.dev.ID {
+		return 0, false
+	}
+	every, err := time.ParseDuration(au.Every)
+	if err != nil || every < time.Hour {
+		every = 24 * time.Hour
+	}
+	return every, true
+}
+
+// autoUpdate runs during a pull on the device that owns auto-update, at most
+// once per interval. It never fails the pull: problems are reported and the
+// next interval tries again.
+func (a *App) autoUpdate(c *ctx) {
+	every, mine := autoUpdateEvery(c)
+	if !mine {
+		return
+	}
+	if st, err := loadState(); err == nil && st.Updates != nil {
+		if t, err := time.Parse(time.RFC3339, st.Updates.CheckedAt); err == nil && time.Since(t) < every {
+			return
+		}
+	}
+	a.printf("Auto-update: checking skill sources (every %s)...\n", hours(every))
+	r, err := a.refreshSkills(c, nil, false, false)
+	if err != nil {
+		a.printf("warning: auto-update stopped: %s\n", firstLine(err.Error()))
+		return
+	}
+	a.printf("Auto-update: %d skill(s) updated\n", len(r.updated))
+	if len(r.failures) > 0 {
+		a.printf("warning: auto-update could not refresh %d source(s); see above\n", len(r.failures))
+	}
+	// other devices only see the update once it is on GitHub
+	if len(r.updated) > 0 && !c.dev.AutoPush && gitx.HasRemote(c.hub.Dir) {
+		if err := a.pushHub(c, false); err != nil {
+			a.printf("warning: auto-update could not push, run `lss push` later: %s\n", firstLine(err.Error()))
+		}
+	}
 }
 
 func (a *App) cmdStatus(args []string) error {

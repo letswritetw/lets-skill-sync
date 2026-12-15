@@ -134,8 +134,12 @@ func (s *uiServer) handler() http.Handler {
 			http.Error(w, "command not allowed", 403)
 			return
 		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
+		// the background update check only reads, and may take a while:
+		// let the user keep working while it runs
+		if !(len(req.Args) == 2 && req.Args[0] == "update" && req.Args[1] == "--check") {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+		}
 		var out bytes.Buffer
 		err := (&App{Out: &out, Err: &out}).Run(req.Args)
 		res := map[string]any{"ok": err == nil, "output": out.String()}
@@ -184,6 +188,9 @@ type uiSkill struct {
 	High        int      `json:"high"`
 	Medium      int      `json:"medium"`
 	UpdatedAt   string   `json:"updated_at,omitempty"`
+	// UpdateTo is the upstream commit of a newer version found by the last
+	// update check (empty when none is waiting).
+	UpdateTo string `json:"update_to,omitempty"`
 }
 
 type uiTarget struct {
@@ -197,23 +204,33 @@ type uiTarget struct {
 }
 
 type uiState struct {
-	Version     string        `json:"version"`
-	OS          string        `json:"os"`
-	Initialized bool          `json:"initialized"`
-	Error       string        `json:"error,omitempty"`
-	Device      *hub.Device   `json:"device,omitempty"`
-	Hub         string        `json:"hub,omitempty"`
-	Remote      string        `json:"remote,omitempty"`
-	Ahead       int           `json:"ahead"`
-	Behind      int           `json:"behind"`
-	Pushed      bool          `json:"pushed"`
-	Dirty       bool          `json:"dirty"`
-	LastSync    string        `json:"last_sync,omitempty"`
-	Schedule    bool          `json:"schedule"`
-	Skills      []uiSkill     `json:"skills"`
-	Targets     []uiTarget    `json:"targets"`
-	Devices     []*hub.Device `json:"devices"`
-	Project     *uiProject    `json:"project,omitempty"`
+	Version     string      `json:"version"`
+	OS          string      `json:"os"`
+	Initialized bool        `json:"initialized"`
+	Error       string      `json:"error,omitempty"`
+	Device      *hub.Device `json:"device,omitempty"`
+	Hub         string      `json:"hub,omitempty"`
+	Remote      string      `json:"remote,omitempty"`
+	Ahead       int         `json:"ahead"`
+	Behind      int         `json:"behind"`
+	Pushed      bool        `json:"pushed"`
+	Dirty       bool        `json:"dirty"`
+	LastSync    string      `json:"last_sync,omitempty"`
+	Schedule    bool        `json:"schedule"`
+	// UpdatesChecked is when sources were last checked for new versions.
+	UpdatesChecked string        `json:"updates_checked,omitempty"`
+	AutoUpdate     *uiAutoUpdate `json:"auto_update,omitempty"`
+	Skills         []uiSkill     `json:"skills"`
+	Targets        []uiTarget    `json:"targets"`
+	Devices        []*hub.Device `json:"devices"`
+	Project        *uiProject    `json:"project,omitempty"`
+}
+
+type uiAutoUpdate struct {
+	Device string `json:"device"`
+	Name   string `json:"name"`
+	Every  string `json:"every"`
+	Mine   bool   `json:"mine"`
 }
 
 type uiProject struct {
@@ -260,6 +277,20 @@ func buildState() *uiState {
 	st.Hub = c.hub.Dir
 	st.LastSync = c.state.LastSync
 	st.Skills = skillsOf(c)
+	if ls, err := loadState(); err == nil && ls.Updates != nil {
+		st.UpdatesChecked = ls.Updates.CheckedAt
+		for i := range st.Skills {
+			sk := &st.Skills[i]
+			// trust the cache only while the skill is still at the commit it
+			// was checked at: another device may have updated it since
+			if p, ok := ls.Updates.Skills[sk.Name]; ok && p.From == sk.Commit && !sk.Pinned {
+				sk.UpdateTo = p.To
+			}
+		}
+	}
+	if au := c.man.AutoUpdate; au != nil {
+		st.AutoUpdate = &uiAutoUpdate{Device: au.Device, Name: deviceName(c, au.Device), Every: au.Every, Mine: au.Device == c.dev.ID}
+	}
 	for _, t := range target.Builtin {
 		dt := c.dev.Targets[t.Name]
 		ut := uiTarget{Name: t.Name, Label: t.Label, Path: t.SkillsPath(runtime.GOOS), Detected: t.Detected()}

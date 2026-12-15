@@ -13,6 +13,7 @@ import (
 	"github.com/letswritetw/lets-skill-sync/internal/fsutil"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
 	"github.com/letswritetw/lets-skill-sync/internal/paths"
+	"github.com/letswritetw/lets-skill-sync/internal/schedule"
 	"github.com/letswritetw/lets-skill-sync/internal/skill"
 )
 
@@ -221,12 +222,14 @@ func (a *App) cmdConfig(args []string) error {
 		return err
 	}
 	if len(args) == 0 {
-		a.printf("auto-push  %s\n", onOff(c.dev.AutoPush))
-		a.printf("mode       %s\n", orDefault(c.dev.Mode, "auto"))
+		a.printf("auto-push    %s\n", onOff(c.dev.AutoPush))
+		a.printf("auto-update  %s\n", a.describeAutoUpdate(c))
+		a.printf("mode         %s\n", orDefault(c.dev.Mode, "auto"))
 		return nil
 	}
+	const usage = "lss config auto-push on|off | auto-update daily|weekly|<hours like 12h>|off"
 	if len(args) != 2 {
-		return fmt.Errorf("%w: lss config auto-push on|off", ErrUsage)
+		return fmt.Errorf("%w: %s", ErrUsage, usage)
 	}
 	switch args[0] {
 	case "auto-push":
@@ -235,14 +238,92 @@ func (a *App) cmdConfig(args []string) error {
 			return err
 		}
 		c.dev.AutoPush = v
-	default:
-		return fmt.Errorf("%w: unknown setting %q (auto-push)", ErrUsage, args[0])
+		if err := c.hub.SaveDevice(c.dev); err != nil {
+			return err
+		}
+		a.printf("%s = %s\n", args[0], args[1])
+		return c.commit("lss: config " + strings.Join(args, " ") + " on " + c.dev.Name)
+	case "auto-update":
+		return a.setAutoUpdate(c, args[1])
 	}
-	if err := c.hub.SaveDevice(c.dev); err != nil {
+	return fmt.Errorf("%w: unknown setting %q (%s)", ErrUsage, args[0], usage)
+}
+
+// setAutoUpdate makes this device the one that refreshes skills from their
+// sources, or turns automatic updates off for the whole hub.
+func (a *App) setAutoUpdate(c *ctx, v string) error {
+	prev := c.man.AutoUpdate
+	switch strings.ToLower(v) {
+	case "off", "false", "no", "0":
+		if prev == nil {
+			a.printf("auto-update is already off\n")
+			return nil
+		}
+		c.man.AutoUpdate = nil
+		if err := c.hub.SaveManifest(c.man); err != nil {
+			return err
+		}
+		a.printf("auto-update = off (on every device)\n")
+		return a.save(c, "lss: auto-update off")
+	}
+	every, err := parseEvery(v)
+	if err != nil {
 		return err
 	}
-	a.printf("%s = %s\n", args[0], args[1])
-	return c.commit("lss: config " + strings.Join(args, " ") + " on " + c.dev.Name)
+	if prev != nil && prev.Device != c.dev.ID {
+		a.printf("auto-update moves here from %s (only one device updates, so they never race)\n", deviceName(c, prev.Device))
+	}
+	c.man.AutoUpdate = &hub.AutoUpdate{Device: c.dev.ID, Every: hours(every)}
+	if err := c.hub.SaveManifest(c.man); err != nil {
+		return err
+	}
+	a.printf("auto-update = every %s on %s\n", hours(every), c.dev.Name)
+	if spec, err := a.scheduleSpec(30*time.Minute, true); err == nil && !schedule.Installed(spec) {
+		a.printf("Background pull is off here, so updates only run when you `lss pull`. Turn it on with `lss schedule on`.\n")
+	}
+	return a.save(c, "lss: auto-update every "+hours(every)+" on "+c.dev.Name)
+}
+
+// hours writes a whole number of hours as "24h" rather than "24h0m0s".
+func hours(d time.Duration) string {
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	}
+	return d.String()
+}
+
+func parseEvery(v string) (time.Duration, error) {
+	switch strings.ToLower(v) {
+	case "on", "daily", "day":
+		return 24 * time.Hour, nil
+	case "weekly", "week":
+		return 7 * 24 * time.Hour, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < time.Hour {
+		return 0, fmt.Errorf("%w: auto-update takes daily, weekly or a duration of at least 1h (got %q)", ErrUsage, v)
+	}
+	return d, nil
+}
+
+func (a *App) describeAutoUpdate(c *ctx) string {
+	au := c.man.AutoUpdate
+	if au == nil {
+		return "off"
+	}
+	return "every " + au.Every + " on " + deviceName(c, au.Device)
+}
+
+// deviceName turns a device id into its name, falling back to the id.
+func deviceName(c *ctx, id string) string {
+	if devs, err := c.hub.Devices(); err == nil {
+		for _, d := range devs {
+			if d.ID == id {
+				return d.Name
+			}
+		}
+	}
+	return id
 }
 
 func onOff(b bool) string {

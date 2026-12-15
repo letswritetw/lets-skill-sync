@@ -35,8 +35,17 @@ const (
 type Manifest struct {
 	Version int `yaml:"version"`
 	// Targets lists the agents a project hub deploys to (project mode only).
-	Targets []string              `yaml:"targets,omitempty"`
-	Skills  map[string]*SkillInfo `yaml:"-"`
+	Targets []string `yaml:"targets,omitempty"`
+	// AutoUpdate names the one device that refreshes skills from their
+	// sources on its background pulls, so two devices never race.
+	AutoUpdate *AutoUpdate           `yaml:"auto_update,omitempty"`
+	Skills     map[string]*SkillInfo `yaml:"-"`
+}
+
+// AutoUpdate is the hub-wide automatic update setting.
+type AutoUpdate struct {
+	Device string `yaml:"device" json:"device"` // device id
+	Every  string `yaml:"every" json:"every"`   // Go duration, e.g. 24h
 }
 
 // SkillInfo records where a skill came from so `lss update` can refresh it.
