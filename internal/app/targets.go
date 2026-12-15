@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/letswritetw/lets-skill-sync/internal/deploy"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -192,6 +193,10 @@ func (a *App) cmdDoctor(args []string) error {
 		bad("%v", err)
 	}
 	for _, p := range plans {
+		if err := deploy.CheckFolder(p.dir); err != nil {
+			bad("%s: %v", strings.Join(p.names, "+"), err)
+			continue
+		}
 		if err := os.MkdirAll(p.dir, 0o755); err != nil {
 			bad("%s: cannot create %s: %v", strings.Join(p.names, "+"), p.dir, err)
 			continue

@@ -203,6 +203,14 @@ scripts/build-release.sh v0.1.0        # 打包 6 個平台到 dist/
 
 CI 在 Ubuntu、macOS、Windows 三個平台跑完整測試，並用真的安裝腳本安裝、測試背景排程。推送 `v*` tag 會自動建立 GitHub Release。
 
+## 和 skillshare 一起用
+
+可以同時安裝，不用刪掉 skillshare：
+
+- skillshare 預設的 `merge` 模式是一個 skill 一個連結，lss 也一樣，兩邊各管各的；名稱撞到時 lss 會跳過，不覆蓋。
+- skillshare 的 `symlink` 模式會把整個 `~/.claude/skills` 連到它自己的資料夾。lss 偵測到這種資料夾會停下來、不寫入，`lss doctor` 也會標出來。要嘛把 skillshare 改成 `merge` 模式（`skillshare target claude --mode merge`），要嘛先讓 lss 部署到別的資料夾試用（`lss targets path claude C:\lss-test`）。
+- 想整個換成 lss：先 `lss import` 收進現有的 skills，再 `skillshare target claude --skills=false` 暫停 skillshare 對 Claude Code 的同步（之後 `--skills=true` 可恢復），最後 `lss sync`。
+
 ## 發佈新版本
 
 把 `VERSION` 檔改成新版號（例如 `v0.2.0`）並合併到 main，GitHub Actions 會自動建立同名標籤、跑測試、編譯 6 個平台的執行檔、Mac 的 .pkg、Windows 的 .msi 和雙擊安裝檔，發佈成 Release。也可以直接推 `v*` 標籤。

@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -184,4 +186,43 @@ func TestCommandWaitsForLock(t *testing.T) {
 		t.Fatalf("expected a lock error, got %v", err)
 	}
 	os.Remove(p)
+}
+
+// A skills folder that is itself a link belongs to another tool (skillshare's
+// symlink mode links ~/.claude/skills to its own source). lss must not write
+// into the folder behind it.
+func TestLinkedSkillsFolderIsLeftAlone(t *testing.T) {
+	root, _, _ := setup(t)
+	d := newDevice(t, root, "d", ".claude")
+	other := filepath.Join(root, "skillshare-source")
+	must(t, os.MkdirAll(filepath.Join(other, "theirs"), 0o755))
+	link := d.path(".claude", "skills")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, other).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v %s", err, out)
+		}
+	} else {
+		must(t, os.Symlink(other, link))
+	}
+	if out, err := d.run("init"); err == nil || !strings.Contains(out, "Registered this device") {
+		t.Fatalf("init should register the device and report the linked folder: %v\n%s", err, out)
+	}
+	d.run("new", "mine")
+	out, err := d.run("sync")
+	if err == nil || !strings.Contains(err.Error()+out, "is a link to") {
+		t.Fatalf("expected a linked-folder error, got %v\n%s", err, out)
+	}
+	ents, _ := os.ReadDir(other)
+	if len(ents) != 1 || ents[0].Name() != "theirs" {
+		t.Fatalf("lss wrote into the other tool's folder: %v", ents)
+	}
+	if out, _ := d.run("doctor"); !strings.Contains(out, "is a link to") {
+		t.Fatalf("doctor did not flag it:\n%s", out)
+	}
+	// Pointing lss at the real folder is the documented way out.
+	d.ok("targets", "path", "claude", other)
+	d.ok("sync")
+	if _, err := os.Stat(filepath.Join(other, "mine", "SKILL.md")); err != nil {
+		t.Fatalf("not deployed after pointing lss at the real folder: %v", err)
+	}
 }

@@ -46,11 +46,35 @@ type Options struct {
 	BackupDir string
 }
 
+// LinkedFolderError reports an agent skills folder that is itself a link to
+// another folder. Another tool (skillshare's symlink mode, for one) owns the
+// folder behind it, so lss writes nothing there.
+type LinkedFolderError struct{ Dir, Target string }
+
+func (e *LinkedFolderError) Error() string {
+	return fmt.Sprintf("%s is a link to %s, probably made by another tool (such as skillshare's symlink mode); "+
+		"lss will not write into it. Switch that tool to per-skill links (skillshare: `skillshare target <name> --mode merge`), "+
+		"or, if the folder behind the link is yours, point lss at it directly: lss targets path <agent> %s",
+		e.Dir, e.Target, e.Target)
+}
+
+// CheckFolder returns a *LinkedFolderError if dir is a symlink or junction.
+func CheckFolder(dir string) error {
+	if t, ok := linkTarget(dir); ok {
+		return &LinkedFolderError{Dir: dir, Target: t}
+	}
+	return nil
+}
+
 // Sync makes targetDir contain exactly the wanted skills (by name, from
-// hubSkills) among the entries lss manages.
+// hubSkills) among the entries lss manages. It refuses a targetDir that is
+// itself a link (see LinkedFolderError).
 func Sync(hubSkills, targetDir string, wanted []string, opt Options) ([]Action, error) {
 	if opt.Mode == "" {
 		opt.Mode = "auto"
+	}
+	if err := CheckFolder(targetDir); err != nil {
+		return nil, err
 	}
 	hubAbs, err := filepath.Abs(hubSkills)
 	if err != nil {
