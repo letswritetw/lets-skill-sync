@@ -63,10 +63,19 @@ sign)
   done
   ;;
 notarize)
+  # pasted secrets often carry a stray space or line break
+  APPLE_TEAM_ID="$(printf '%s' "$APPLE_TEAM_ID" | tr -d ' \t\r\n')"
+  APPLE_ID="$(printf '%s' "$APPLE_ID" | tr -d ' \t\r\n')"
   case "$APPLE_TEAM_ID" in
   [A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]) ;;
-  *) echo "APPLE_TEAM_ID must be the 10-character Team ID (capital letters and digits, no spaces) from Membership details at developer.apple.com, not a name"; exit 1 ;;
+  *)
+    other="$(printf '%s' "$APPLE_TEAM_ID" | tr -d 'A-Z0-9' | wc -c | tr -d ' ')"
+    lower="$(printf '%s' "$APPLE_TEAM_ID" | tr -cd 'a-z' | wc -c | tr -d ' ')"
+    echo "APPLE_TEAM_ID must be the 10-character Team ID (capital letters and digits) from Membership details at developer.apple.com."
+    echo "It has ${#APPLE_TEAM_ID} characters, $lower of them lowercase letters and $other other than capitals and digits."
+    exit 1 ;;
   esac
+  case "$APPLE_ID" in *@*) ;; *) echo "APPLE_ID must be the email address you sign in to developer.apple.com with"; exit 1 ;; esac
   # check the Apple ID, app-specific password and team first: a wrong one
   # is the person's to fix, a failing service is not
   if hist="$(xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
