@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Eye, HeartPulse, ShieldCheck } from "@lucide/vue";
+import { Eye, GitBranch, HeartPulse, PenLine, Power, ShieldCheck } from "@lucide/vue";
 import Switch from "@/components/ui/Switch.vue";
 import Select from "@/components/ui/Select.vue";
 import Button from "@/components/ui/Button.vue";
-import { OS, appearance, applyAppearance, busy, run, state, type Appearance } from "@/lss";
+import Input from "@/components/ui/Input.vue";
+import Modal from "@/components/ui/Modal.vue";
+import { OS, appearance, applyAppearance, busy, exec, log, quitUI, run, state, toast, type Appearance } from "@/lss";
 
 const st = computed(() => state.value!);
 const every = ref("30m");
@@ -30,6 +32,46 @@ const auHint = computed(() => {
   if (au.value.mine) return `由這台電腦負責，${au.value.every === "168h" ? "每週" : "每天"}在背景拉取時檢查一次。`;
   return `目前由「${au.value.name}」負責。在這裡打開會改由這台負責。`;
 });
+
+// changing the GitHub repo the hub syncs through
+const editing = ref(false);
+const url = ref("");
+const urlError = ref("");
+const conflict = ref(false);
+function editRemote() {
+  url.value = st.value.remote ?? "";
+  urlError.value = "";
+  conflict.value = false;
+  editing.value = true;
+}
+async function saveRemote(replace = false) {
+  const u = url.value.trim();
+  urlError.value = "";
+  if (!u) {
+    urlError.value = "請填上 GitHub repo 的網址。";
+    return;
+  }
+  if (u === st.value.remote) {
+    editing.value = false;
+    return;
+  }
+  const o = await exec(["remote", u, ...(replace ? ["--replace"] : [])], replace ? "改用那邊的 skills" : "修改 GitHub 網址");
+  if (!o) return;
+  log.open = false;
+  const r = o.report?.remote;
+  if (r === "conflict") {
+    conflict.value = true;
+    return;
+  }
+  if (!o.ok) {
+    urlError.value = o.errorZh ?? "沒有改成功。";
+    return;
+  }
+  editing.value = false;
+  if (r === "moved") toast("已經搬到新的 repo", "success", "這台的 skills 都推上去了。其他電腦請到設定頁改成同一個網址。");
+  else if (r === "replaced") toast("已經改用那邊的 skills", "success", `這台原本的 hub 備份在 ${o.report?.backup ?? "~/.lss/backups"}。`);
+  else toast("已經改好網址", "success", "這個 repo 跟原本是同一份紀錄，skills 不會變。");
+}
 
 function schedule(on: boolean) {
   run(on ? ["schedule", "on", "--every", every.value] : ["schedule", "off"], on ? "開啟背景拉取" : "關閉背景拉取", on ? "已開啟背景拉取" : "已關閉背景拉取");
@@ -67,6 +109,18 @@ function autoUpdateEvery(v: string) {
           <Select id="appearance" label="外觀" :options="looks" :model-value="appearance" size="sm"
             @update:model-value="(v) => applyAppearance(String(v) as Appearance)" />
         </span>
+      </div>
+    </div>
+
+    <h2 class="section-title mb-1">GitHub 同步</h2>
+    <div class="mb-14">
+      <div class="setting">
+        <div class="min-w-0">
+          <p class="font-semibold">同步用的 repo</p>
+          <p class="mono text-sm break-all">{{ st.remote || "尚未連接" }}</p>
+          <p class="quiet text-sm">每台電腦都透過這個 GitHub repo 交換 skills。換網址只改這台，其他電腦要各自改成同一個。</p>
+        </div>
+        <Button size="sm" variant="outline" color="neutral" :prefix-icon="PenLine" :disabled="!!busy" @click="editRemote">修改</Button>
       </div>
     </div>
 
@@ -110,7 +164,37 @@ function autoUpdateEvery(v: string) {
       <dt>名稱</dt><dd>{{ st.device?.name }}（{{ OS[st.device?.os ?? ""] || st.device?.os }}）</dd>
       <dt>lss 版本</dt><dd class="mono">{{ st.version }}</dd>
       <dt>本機資料夾</dt><dd class="mono break-all">{{ st.hub }}</dd>
-      <dt>GitHub</dt><dd class="mono break-all">{{ st.remote || "尚未連接" }}</dd>
     </dl>
+    <div class="setting mt-6">
+      <div>
+        <p class="font-semibold">關閉 lss</p>
+        <p class="quiet text-sm">lss 在背景執行，沒有終端機視窗。用完可以在這裡關掉；背景拉取和自動更新是系統排程，關掉介面也照常運作。</p>
+      </div>
+      <Button size="sm" variant="outline" color="neutral" :prefix-icon="Power" :disabled="!!busy" @click="quitUI">關閉 lss</Button>
+    </div>
   </section>
+
+  <Modal id="remote" v-model="editing" :title="conflict ? '那個 repo 裡已經有 skills' : '修改 GitHub 網址'" variant="surface" close-label="取消"
+    :description="conflict ? '' : 'repo 改名或搬家、或想換一個新的 repo 時用。lss 會先確認連得到，再看裡面有什麼。'">
+    <form v-if="!conflict" id="remote-form" class="grid gap-4" novalidate @submit.prevent="saveRemote()">
+      <Input id="remote-url" v-model="url" label="GitHub repo 網址" placeholder="https://github.com/you/my-skills.git" required
+        :status="urlError ? 'unvalidated' : 'default'" :status-message="urlError || undefined" hint="空的 repo：這台的 skills 會整份搬過去。同一份紀錄（例如改名）：只換網址。" />
+    </form>
+    <div v-else class="grid gap-3 text-sm">
+      <p class="mono break-all">{{ url.trim() }}</p>
+      <p>這個 repo 裡已經有另一套 skills，跟這台的不是同一份紀錄，所以沒有改。</p>
+      <p>如果要改用那邊的 skills：這台目前的 hub 會先完整備份到 <span class="mono">~/.lss/backups</span>，再換成那個 repo 的內容，各個 agent 會跟著更新。</p>
+      <p class="quiet">不確定的話，先按「回去改網址」，或換一個空的 repo。</p>
+    </div>
+    <template #footer="{ close }">
+      <template v-if="!conflict">
+        <Button variant="outline" color="neutral" @click="close">取消</Button>
+        <Button :disabled="!!busy" :prefix-icon="GitBranch" @click="saveRemote()">{{ busy ? "確認中…" : "改用這個網址" }}</Button>
+      </template>
+      <template v-else>
+        <Button variant="outline" color="neutral" @click="conflict = false">回去改網址</Button>
+        <Button color="destructive" :disabled="!!busy" @click="saveRemote(true)">改用那邊的 skills（先備份）</Button>
+      </template>
+    </template>
+  </Modal>
 </template>

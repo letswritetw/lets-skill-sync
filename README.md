@@ -147,7 +147,8 @@ lss schedule on
 
 | 指令 | 說明 |
 |---|---|
-| `lss` / `lss ui` | 打開操作介面 |
+| `lss` / `lss ui` | 打開操作介面。已經開著就直接打開那一個；從開始選單、「應用程式」或雙擊打開時在背景執行，不會留終端機視窗，要停止就在設定頁按「關閉 lss」 |
+| `lss ui --background` | 在背景打開介面，訊息寫在 `~/.lss/logs/ui.log` |
 | `lss init [--repo URL] [--name 名稱] [--mode auto\|link\|copy]` | 建立或 clone hub，註冊這台裝置，偵測已安裝的 agent |
 | `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex] [--allow-risky]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾、`.zip` 檔。一包裡有幾個沒通過檢查時，其他的照裝，沒裝的會列出原因 |
 | `lss update [名稱...] [--check]` | 從來源更新；同一個 repo 只 clone 一次。`--check` 只檢查不更新 |
@@ -156,6 +157,7 @@ lss schedule on
 | `lss pin / unpin <名稱>` | 固定版本，`update` 會跳過 |
 | `lss new <名稱>` | 在 hub 建立新的 skill 範本 |
 | `lss import [--dry-run]` | 把 agent 資料夾裡還沒被管理的 skills 收進 hub（原檔備份到 `~/.lss/backups/`） |
+| `lss remote [網址] [--replace]` | 看或修改同步用的 GitHub repo。空的 repo 會整份搬過去；同一份紀錄（例如 repo 改名）只換網址；已經有另一套 skills 時要加 `--replace`，這台的 hub 會先備份 |
 | `lss reattach [來源]` | 幫「來源不明」的 skill 找回來源（v0.3.3 以前安裝一整包中途失敗會留下這種 skill）。不給來源就到裝過的來源找 |
 | `lss audit [名稱...]` | 安全掃描（install、update、import 時也會自動執行） |
 | `lss sync [--dry-run] [--force]` | 把 hub 部署到這台的 agent 資料夾 |

@@ -42,11 +42,11 @@ const groups = computed(() => {
   rows.forEach((s) => m.set(repoOf(s), [...(m.get(repoOf(s)) ?? []), s]));
   return [...m];
 });
-// A source with several skills folds into one row; the choice per source is
-// remembered, and a filter always shows its matches.
+// Every source folds into one row, even with a single skill; the choice per
+// source is remembered, and a filter always shows its matches.
 const FOLD_KEY = "lss-skill-groups";
 const folds = ref<Record<string, boolean>>(JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"));
-const foldable = (items: Skill[]) => items.length > 1;
+const foldable = (items: Skill[]) => items.length > 0;
 const isOpen = (repo: string, items: Skill[]) => !foldable(items) || !!filter.value.trim() || (folds.value[repo] ?? false);
 function toggle(repo: string, items: Skill[]) {
   folds.value = { ...folds.value, [repo]: !isOpen(repo, items) };
@@ -122,6 +122,23 @@ function dropZip(e: DragEvent) {
 const size = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 // skills of unknown source: find where they came from
 const lost = computed(() => skills.value.filter((s) => s.orphan));
+// skills an agent folder already has its own copy of: lss leaves those alone
+const blocked = computed(() => state.value?.blocked ?? []);
+const blockedAgents = computed(() => [...new Set(blocked.value.flatMap((b) => b.agents))].map(agentLabel).join("、"));
+const agentLabel = (n: string) => state.value?.targets.find((t) => t.name === n)?.label ?? n;
+async function takeOver() {
+  const names = blocked.value.map((b) => b.skill);
+  const ok = await ask(
+    `改用 hub 的 ${names.length} 個 skill？`,
+    `${blockedAgents.value} 資料夾裡原本的 ${names.join("、")} 會先搬到 ~/.lss/backups，再換成 hub 裡的版本，之後跟其他 skill 一樣由 lss 同步。如果那些是 skillshare 等其他工具在管的，請改按「這台不用」。`,
+    "改用 hub 的版本",
+  );
+  if (ok !== null) run(["sync", "--force"], "改用 hub 的版本", "已改用 hub 的版本，原本的備份在 ~/.lss/backups");
+}
+function keepOwn() {
+  const names = blocked.value.map((b) => b.skill);
+  run(["exclude", ...names], "這台保留自己的版本", `這台不再放 ${names.join("、")}，agent 資料夾裡原本的照舊`);
+}
 const reattaching = ref(false);
 const reSrc = ref("");
 const reZip = ref<File | null>(null);
@@ -293,6 +310,14 @@ defineExpose({ openInstall, newSkill, select });
       :title="`${lost.length} 個 skill 來源不明：${lost.map((s) => s.name).join('、')}`"
       description="hub 裡有它們，但沒有記錄從哪裡來，多半是舊版 lss 安裝一整包時中途失敗留下的，所以沒辦法更新。接回來源之後就能照常更新。">
       <template #actions><Button size="sm" variant="outline" :prefix-icon="Link2" :disabled="!!busy" @click="openReattach">接回來源</Button></template>
+    </Alert>
+    <Alert v-if="blocked.length" id="blocked" class="mb-4" color="warning" variant="soft" :icon="TriangleAlert" persistent
+      :title="`${blocked.length} 個 skill 沒有放進 ${blockedAgents}：${blocked.map((b) => b.skill).join('、')}`"
+      description="這些 agent 的資料夾裡已經有同名的 skill，不是 lss 放的（可能是你自己或其他工具放的），lss 不會覆蓋，所以每次同步都會略過。選一種處理方式，這個提醒就會消失。">
+      <template #actions>
+        <Button size="sm" variant="outline" :disabled="!!busy" @click="takeOver">改用 hub 的版本（原本的先備份）</Button>
+        <Button size="sm" variant="soft" color="neutral" :disabled="!!busy" @click="keepOwn">這台不用，保留原本的</Button>
+      </template>
     </Alert>
     <Table caption="Skills 與這台電腦的 agents：實心點代表已放進那個 agent" class="reach-table" variant="surface"
       :column-count="agents.length + 3" :empty="!groups.length"

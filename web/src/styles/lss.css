@@ -894,3 +894,18 @@ tr:hover .row-remove,
 .row-remove:focus-visible { outline: 2px solid var(--balsa-color-destructive); outline-offset: 1px; }
 .row-remove:disabled { opacity: 0.2; cursor: default; }
 @media (hover: none) { .row-remove { opacity: 0.8; } }
+
+/* side menu: a hand on what can be clicked, and a hover that answers */
+[data-nav]:not([disabled]) { cursor: pointer; }
+[data-nav]:not([aria-current]):not([disabled]):hover {
+  background: var(--lss-wash);
+  color: var(--lss-line);
+}
+[data-nav] svg { transition: translate 160ms ease, color 120ms ease; }
+[data-nav]:not([aria-current]):not([disabled]):hover svg { translate: 2px 0; color: var(--lss-line); }
+[data-nav]:active:not([disabled]) { scale: 0.985; }
+@media (prefers-reduced-motion: reduce) {
+  [data-nav] svg { transition: none; }
+  [data-nav]:not([aria-current]):hover svg { translate: none; }
+  [data-nav]:active { scale: none; }
+}

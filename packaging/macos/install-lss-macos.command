@@ -18,5 +18,5 @@ if [ "$status" -ne 0 ]; then
 fi
 [ -n "${LSS_NO_LAUNCH:-}" ] && exit 0
 echo
-echo "正在用瀏覽器打開 lss。關掉這個終端機視窗就會停止。"
-exec "${INSTALL_DIR:-$HOME/.local/bin}/lss" ui
+"${INSTALL_DIR:-$HOME/.local/bin}/lss" ui --background
+echo "lss 已在瀏覽器打開，在背景執行。可以關掉這個視窗；要停止時，在介面的設定頁按「關閉 lss」。"

@@ -57,6 +57,7 @@ export interface State {
   targets: Target[];
   devices: Device[];
   project?: { root: string; targets: string[]; skills: Skill[] };
+  blocked?: { skill: string; agents: string[] }[];
 }
 export interface Finding {
   severity: string;
@@ -154,6 +155,8 @@ export interface Report {
   no_agents?: boolean;
   latest?: { version: string; newer: boolean };
   installer?: boolean;
+  remote?: "moved" | "renamed" | "conflict" | "replaced";
+  backup?: string;
   deployed?: { agents: string[]; dir: string; skills: string[]; changed?: string[]; skipped?: { skill: string; why: string }[]; error?: string }[];
 }
 interface RunResult {
@@ -181,7 +184,9 @@ function deployNotes(rep: Report): { ok: string; warn: string[] } {
   for (const d of r.deployed ?? []) {
     const who = d.agents.map(agentName).join("、");
     if (d.error) warn.push(`${who}：${d.error}`);
-    for (const sk of d.skipped ?? []) if (!r.installed || r.installed.includes(sk.skill)) warn.push(`${sk.skill} 沒有放進 ${who}：${sk.why}`);
+    // a folder lss did not put there is shown once on the Skills page, not
+    // after every push and pull; only the skills just installed are named here
+    for (const sk of d.skipped ?? []) if (r.installed?.includes(sk.skill)) warn.push(`${sk.skill} 沒有放進 ${who}：${sk.why}`);
     const mine = r.installed ? r.installed.filter((n) => d.skills.includes(n) && !d.skipped?.some((x) => x.skill === n)) : d.changed ?? [];
     if (!d.error && mine.length) got.push(who);
   }
@@ -376,7 +381,7 @@ export async function checkUpdates(force = false) {
 
 // release is the newest lss on GitHub when it is newer than this one;
 // done says what happened after the user pressed 更新.
-export const release = ref<{ version: string; done?: "restart" | "installer" } | null>(null);
+export const release = ref<{ version: string; done?: "restart" | "installer" | "restarting" | "manual" } | null>(null);
 const SKIP = "lss-skip-release";
 
 // checkRelease asks GitHub once per page load whether a newer lss exists.
@@ -409,7 +414,13 @@ export async function updateSelf() {
   }
   busy.value = null;
   if (r.ok) {
-    release.value = { version: v.version, done: r.report?.installer ? "installer" : "restart" };
+    if (r.report?.installer) {
+      release.value = { version: v.version, done: "installer" };
+      waitForInstaller(v.version);
+    } else {
+      release.value = { version: v.version, done: "restarting" };
+      await restartUI();
+    }
     return;
   }
   Object.assign(log, {
@@ -419,6 +430,66 @@ export async function updateSelf() {
     ok: false,
     zh: r.error_zh || "更新失敗，原本的 lss 沒有變動。可以改用 GitHub Releases 頁的安裝檔重裝新版。",
   });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// restartUI has the server start the program on disk (the new version) in
+// its place, on the same address and token, then reloads the page.
+export async function restartUI() {
+  const v = release.value?.version;
+  let before = 0;
+  try {
+    before = (await api<{ pid: number }>("/api/ping")).pid;
+    const r = await api<{ ok: boolean; error?: string }>("/api/restart", {});
+    if (!r.ok) throw new Error(r.error);
+  } catch {
+    if (v) release.value = { version: v, done: "manual" };
+    return;
+  }
+  for (let i = 0; i < 60; i++) {
+    await sleep(500);
+    try {
+      const p = await api<{ pid: number }>("/api/ping");
+      if (p.pid !== before) {
+        location.reload();
+        return;
+      }
+    } catch {
+      /* still starting */
+    }
+  }
+  if (v) release.value = { version: v, done: "manual" };
+}
+
+// waitForInstaller watches for the macOS installer to put the new program in
+// place, then restarts onto it.
+async function waitForInstaller(version: string) {
+  for (let i = 0; i < 600; i++) {
+    await sleep(3000);
+    if (release.value?.done !== "installer") return;
+    try {
+      const d = await api<{ running: string; disk: string }>("/api/disk-version");
+      if (d.disk && d.disk !== d.running) {
+        release.value = { version, done: "restarting" };
+        await restartUI();
+        return;
+      }
+    } catch {
+      /* try again */
+    }
+  }
+}
+
+// quitUI stops lss (it runs without a terminal window to close).
+export const quitted = ref(false);
+export async function quitUI() {
+  try {
+    await api("/api/quit", {});
+  } catch {
+    /* already gone */
+  }
+  quitted.value = true;
 }
 
 const docs = new Map<string, { content: string; findings: Finding[] | null }>();

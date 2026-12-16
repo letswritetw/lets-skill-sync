@@ -18,7 +18,7 @@ import Kbd from "@/components/ui/Kbd.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { CommandGroup, CommandItem } from "@/components/ui/command";
 import { balsaTheme } from "@/themes/balsa";
-import { busy, doWork, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, refresh, run, state, toasts } from "@/lss";
+import { busy, doWork, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, quitted, refresh, run, state, toasts } from "@/lss";
 import RouteStrip from "@/components/RouteStrip.vue";
 import Logo from "@/components/Logo.vue";
 import SetupPage from "@/pages/SetupPage.vue";
@@ -98,8 +98,12 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
 
 <template>
   <BalsaThemeProvider :theme="balsaTheme">
-    <div v-if="offline" class="mx-auto max-w-xl px-6 py-[12vh]">
-      <Alert id="offline" color="destructive" title="連不上 lss" :description="`${offline}。回到終端機重新執行 lss，用它印出的新網址打開。`" persistent />
+    <div v-if="quitted" class="mx-auto max-w-xl px-6 py-[12vh]">
+      <Alert id="quitted" color="info" title="lss 已經關閉" description="可以關掉這個分頁了。要再用的時候，從開始選單（Windows）或「應用程式」裡的 Let's Skills Sync（macOS）打開。" persistent />
+    </div>
+
+    <div v-else-if="offline" class="mx-auto max-w-xl px-6 py-[12vh]">
+      <Alert id="offline" color="destructive" title="連不上 lss" :description="`${offline}。lss 可能已經關閉：從開始選單或「應用程式」重新打開 Let's Skills Sync，或在終端機執行 lss。`" persistent />
     </div>
 
     <div v-else-if="!state" class="grid min-h-screen place-items-center"><Spinner label="讀取中" /></div>
@@ -129,10 +133,12 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
             <Button variant="soft" color="neutral" size="sm" @click="skipRelease">略過這一版</Button>
           </template>
         </Alert>
-        <Alert v-else-if="release?.done === 'restart'" id="release" class="mb-4" color="success" :title="`已更新到 ${release.version}`"
-          description="這個視窗還在跑舊版。關掉執行 lss 的終端機視窗（或結束 lss），再開一次 lss 就會用新版。" persistent />
+        <Alert v-else-if="release?.done === 'restarting'" id="release" class="mb-4" color="info" :title="`已更新到 ${release.version}，正在重新開啟`"
+          description="lss 會用新版重新啟動，這個頁面幾秒後自動重新整理。" persistent />
+        <Alert v-else-if="release?.done === 'manual'" id="release" class="mb-4" color="warning" :title="`已更新到 ${release.version}`"
+          description="沒能自動重新開啟。請在設定頁按「關閉 lss」，再從開始選單或應用程式重新打開 lss，就會用新版。" persistent />
         <Alert v-else-if="release?.done === 'installer'" id="release" class="mb-4" color="success" :title="`已打開 ${release.version} 安裝程式`"
-          description="照著 macOS 安裝程式的步驟裝完，再重新開一次 lss 就會用新版。" persistent />
+          description="照著 macOS 安裝程式的步驟裝完，lss 會自動用新版重新開啟，這個頁面也會跟著重新整理。" persistent />
         <RouteStrip />
 
         <div v-show="page === 'skills'"><SkillsPage ref="skills" /></div>

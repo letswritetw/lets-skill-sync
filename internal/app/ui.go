@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/letswritetw/lets-skill-sync/internal/audit"
+	"github.com/letswritetw/lets-skill-sync/internal/deploy"
 	"github.com/letswritetw/lets-skill-sync/internal/gitx"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
 	"github.com/letswritetw/lets-skill-sync/internal/paths"
@@ -46,30 +46,72 @@ var uiCommands = map[string]bool{
 	"push": true, "pull": true, "targets": true, "exclude": true, "include": true,
 	"pin": true, "unpin": true, "new": true, "import": true, "audit": true,
 	"doctor": true, "status": true, "config": true, "schedule": true, "list": true,
-	"self-update": true, "reattach": true,
+	"self-update": true, "reattach": true, "remote": true,
 }
 
 func (a *App) cmdUI(args []string) error {
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	port := fs.Int("port", 0, "port to listen on (default: a free one)")
 	noOpen := fs.Bool("no-open", false, "do not open a browser")
+	background := fs.Bool("background", false, "keep running without a terminal window (messages go to ~/.lss/logs/ui.log)")
+	takeover := fs.Bool("takeover", false, "") // a restarting server hands over its port
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	addr := fmt.Sprintf("127.0.0.1:%d", *port)
+	token := ""
+	if !*takeover && *port == 0 {
+		done, old := a.reuseUI(!*noOpen)
+		if done {
+			return nil
+		}
+		if old != nil { // an older version was running: take its place
+			addr, token = old.Addr, old.Token
+		}
+	}
+	if *takeover {
+		token = handedToken()
+	}
+	if *background {
+		var rest []string
+		env := []string{}
+		if addr != "127.0.0.1:0" {
+			rest = append(rest, "--port", addr[strings.LastIndex(addr, ":")+1:], "--takeover")
+			env = append(env, "LSS_UI_TOKEN="+token)
+		}
+		if *noOpen {
+			rest = append(rest, "--no-open")
+		}
+		if err := startBackground(rest, env...); err != nil {
+			return err
+		}
+		a.printf("lss interface started in the background; it opens in your browser.\nStop it with 關閉 lss in the interface.\n")
+		return nil
+	}
+	ln, err := listenRetry(addr, map[bool]time.Duration{true: 10 * time.Second, false: 0}[addr != "127.0.0.1:0"])
 	if err != nil {
 		return err
 	}
-	tok := make([]byte, 16)
-	rand.Read(tok)
-	srv := &uiServer{token: hex.EncodeToString(tok), addr: ln.Addr().String()}
+	if token == "" {
+		tok := make([]byte, 16)
+		rand.Read(tok)
+		token = hex.EncodeToString(tok)
+	}
+	srv := &uiServer{token: token, addr: ln.Addr().String()}
+	writeUIInfo(uiInfo{Addr: srv.addr, Token: srv.token, PID: os.Getpid(), Version: Version})
+	defer forgetUIInfo(srv.addr)
 	clearUploads() // zips left from an earlier session
 	url := "http://" + srv.addr + "/#" + srv.token
 	a.printf("lss interface: %s\n(Ctrl+C to stop)\n", url)
 	if !*noOpen {
 		openBrowser(url)
 	}
-	return http.Serve(ln, srv.handler())
+	srv.server = &http.Server{Handler: srv.handler()}
+	if err := srv.server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	<-srv.closed()
+	return nil
 }
 
 type uiServer struct {
@@ -79,6 +121,29 @@ type uiServer struct {
 
 	stepMu sync.Mutex
 	step   string // what the running command is doing, for /api/progress
+
+	version  string // reported by /api/ping; Version unless a test says otherwise
+	server   *http.Server
+	stopOnce sync.Once
+	stopped  chan struct{}
+}
+
+func (s *uiServer) closed() chan struct{} {
+	s.stopOnce.Do(func() { s.stopped = make(chan struct{}) })
+	return s.stopped
+}
+
+// stop ends the server after the current reply has gone out.
+func (s *uiServer) stop() {
+	done := s.closed()
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		forgetUIInfo(s.addr)
+		if s.server != nil {
+			s.server.Close()
+		}
+		close(done)
+	}()
 }
 
 func (s *uiServer) handler() http.Handler {
@@ -109,6 +174,40 @@ func (s *uiServer) handler() http.Handler {
 		w.Header().Set("Cache-Control", "max-age=31536000, immutable")
 		w.Write(b)
 	})
+	mux.HandleFunc("/api/ping", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		v := s.version
+		if v == "" {
+			v = Version
+		}
+		writeJSON(w, map[string]any{"version": v, "pid": os.Getpid()})
+	}))
+	// quit and restart wait for a running command, so it is never cut off
+	mux.HandleFunc("/api/quit", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		s.mu.Lock()
+		writeJSON(w, map[string]any{"ok": true})
+		s.stop()
+	}))
+	mux.HandleFunc("/api/restart", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		s.mu.Lock()
+		if err := s.restart(); err != nil {
+			s.mu.Unlock()
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+		s.stop()
+	}))
+	mux.HandleFunc("/api/disk-version", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"running": Version, "disk": diskVersion()})
+	}))
 	mux.HandleFunc("/api/state", s.guard(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -333,6 +432,44 @@ type uiState struct {
 	Targets        []uiTarget    `json:"targets"`
 	Devices        []*hub.Device `json:"devices"`
 	Project        *uiProject    `json:"project,omitempty"`
+	// Blocked lists skills an agent's folder already holds a copy of that
+	// lss did not put there, so lss leaves it alone.
+	Blocked []uiBlocked `json:"blocked,omitempty"`
+}
+
+type uiBlocked struct {
+	Skill  string   `json:"skill"`
+	Agents []string `json:"agents"`
+}
+
+// blockedSkills finds the folders a sync would skip.
+func blockedSkills(c *ctx) []uiBlocked {
+	plans, err := plan(c)
+	if err != nil {
+		return nil
+	}
+	hubAbs, err := filepath.Abs(c.hub.SkillsPath())
+	if err != nil {
+		return nil
+	}
+	var out []uiBlocked
+	at := map[string]int{}
+	for _, p := range plans {
+		for _, n := range p.skills {
+			dst := filepath.Join(p.dir, n)
+			if _, err := os.Lstat(dst); err != nil || deploy.Managed(dst, hubAbs) {
+				continue
+			}
+			i, ok := at[n]
+			if !ok {
+				i = len(out)
+				at[n] = i
+				out = append(out, uiBlocked{Skill: n})
+			}
+			out[i].Agents = append(out[i].Agents, p.names...)
+		}
+	}
+	return out
 }
 
 type uiAutoUpdate struct {
@@ -387,6 +524,7 @@ func buildState() *uiState {
 	st.Hub = c.hub.Dir
 	st.LastSync = c.state.LastSync
 	st.Skills = skillsOf(c)
+	st.Blocked = blockedSkills(c)
 	if ls, err := loadState(); err == nil && ls.Updates != nil {
 		st.UpdatesChecked = ls.Updates.CheckedAt
 		for i := range st.Skills {

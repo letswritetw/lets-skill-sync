@@ -156,7 +156,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleShortcut));
           <small v-if="group.label && !(collapsed && props.collapsible === 'rail')" class="mb-balsa-xs block px-balsa-md text-balsa-muted-foreground">{{ group.label }}</small>
           <ul class="space-y-balsa-3xs">
             <li v-for="item in group.items" :key="item.id">
-              <component :is="item.href && !item.children?.length ? 'a' : 'button'" :href="item.href" :disabled="item.disabled" :class="itemClasses(item)" :title="collapsed ? item.label : undefined" @click="select(item)">
+              <component :is="item.href && !item.children?.length ? 'a' : 'button'" :href="item.href" :disabled="item.disabled" :class="itemClasses(item)" :aria-current="active === item.id ? 'page' : undefined" data-nav :title="collapsed ? item.label : undefined" @click="select(item)">
                 <Icon v-if="item.icon" :icon="item.icon" size="md" class="shrink-0" />
                 <span :class="labelClasses">{{ item.label }}</span>
                 <span v-if="item.badge && !(collapsed && props.collapsible === 'rail')" class="text-xs text-balsa-muted-foreground">{{ item.badge }}</span>
@@ -164,7 +164,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleShortcut));
               </component>
               <ul v-if="item.children?.length && expanded.has(item.id) && !(collapsed && props.collapsible === 'rail')" class="ml-balsa-xl mt-balsa-3xs space-y-balsa-3xs border-l border-balsa-border pl-balsa-xs">
                 <li v-for="child in item.children" :key="child.id">
-                  <component :is="child.href ? 'a' : 'button'" :href="child.href" :disabled="child.disabled" :class="itemClasses(child)" @click="select(child)">
+                  <component :is="child.href ? 'a' : 'button'" :href="child.href" :disabled="child.disabled" :class="itemClasses(child)" :aria-current="active === child.id ? 'page' : undefined" data-nav @click="select(child)">
                     <span :class="labelClasses">{{ child.label }}</span>
                   </component>
                 </li>
@@ -180,7 +180,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleShortcut));
       <nav :aria-label="props.label">
         <section v-for="group in props.groups" :key="group.id" class="mb-balsa-xl">
           <small v-if="group.label" class="mb-balsa-xs block text-balsa-muted-foreground">{{ group.label }}</small>
-          <button v-for="item in group.items" :key="item.id" type="button" :disabled="item.disabled" :class="itemClasses(item)" @click="select(item)">
+          <button v-for="item in group.items" :key="item.id" type="button" :disabled="item.disabled" :class="itemClasses(item)" :aria-current="active === item.id ? 'page' : undefined" data-nav @click="select(item)">
             <Icon v-if="item.icon" :icon="item.icon" size="md" />
             <span class="min-w-0 flex-1 text-left">{{ item.label }}</span>
             <span v-if="item.badge" class="text-xs text-balsa-muted-foreground">{{ item.badge }}</span>

@@ -259,6 +259,11 @@ async function openMenu(): Promise<void> {
     menu.value?.showPopover();
   }
   positionMenu();
+  // The first measurement happens before the menu has its width (0 on the
+  // first open), so its text wraps and it looks too tall to fit below the
+  // trigger. Measure again once the width is applied.
+  await nextTick();
+  positionMenu();
 }
 
 function closeMenu(): void {

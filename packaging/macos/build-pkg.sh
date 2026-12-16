@@ -2,7 +2,8 @@
 # Build lss.pkg (an Installer wizard) on macOS.
 # Usage: packaging/macos/build-pkg.sh <version> <arm64 binary> <amd64 binary> <output.pkg>
 # Installs a universal binary to /usr/local/bin/lss (already on PATH) and
-# "Let's Skills Sync.app" in /Applications, which opens the interface in Terminal.
+# "Let's Skills Sync.app" in /Applications, which opens the interface in the
+# browser without a Terminal window (lss ui --background).
 set -eu
 VERSION="${1#v}"; ARM="$2"; AMD="$3"; OUT="$4"
 case "$VERSION" in [0-9]*) ;; *) VERSION="0.0.0" ;; esac
@@ -18,14 +19,10 @@ app="$root/Applications/Let's Skills Sync.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 cat > "$app/MacOS/launcher" <<'SH'
 #!/bin/sh
-exec open -a Terminal "$(dirname "$0")/../Resources/open-lss.command"
+# Opens the running interface, or starts one in the background.
+exec /usr/local/bin/lss ui --background
 SH
-cat > "$app/Resources/open-lss.command" <<'SH'
-#!/bin/sh
-echo "lss 介面已在瀏覽器打開。關掉這個視窗就會停止。"
-exec /usr/local/bin/lss ui
-SH
-chmod 755 "$app/MacOS/launcher" "$app/Resources/open-lss.command"
+chmod 755 "$app/MacOS/launcher"
 cp "$here/../icons/lss.icns" "$app/Resources/AppIcon.icns"
 sed "s/@VERSION@/$VERSION/g" "$here/Info.plist" > "$app/Info.plist"
 

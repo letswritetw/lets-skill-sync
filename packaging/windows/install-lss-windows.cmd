@@ -20,6 +20,6 @@ set "LSS_DIR=%LOCALAPPDATA%\Programs\lss"
 if defined INSTALL_DIR set "LSS_DIR=%INSTALL_DIR%"
 if defined LSS_NO_LAUNCH exit /b 0
 echo.
-echo Opening lss in your browser. Close the "lss" window to stop it.
+echo Opening lss in your browser. It runs in the background; stop it with "Quit lss" in its settings page.
 start "lss" "%LSS_DIR%\lss.exe"
 timeout /t 5 >nul

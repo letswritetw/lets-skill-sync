@@ -54,6 +54,10 @@ var ErrUsage = errors.New("usage")
 func (a *App) Run(args []string) error {
 	if len(args) == 0 {
 		// No arguments (or a double-click on Windows): open the interface.
+		if ownConsole() {
+			// a double-click: run without the console window
+			return a.cmdUI([]string{"--background"})
+		}
 		a.printf("Opening the lss interface in your browser. Run `lss help` for the command-line commands.\n")
 		return a.cmdUI(nil)
 	}
@@ -120,6 +124,8 @@ func (a *App) Run(args []string) error {
 		return a.cmdImport(rest)
 	case "reattach":
 		return a.cmdReattach(rest)
+	case "remote":
+		return a.cmdRemote(rest)
 	case "audit":
 		return a.cmdAudit(rest)
 	case "config":
@@ -145,6 +151,7 @@ func (a *App) usage() {
 
 Setup
   lss init [--repo <github-url>] [--name <device>]   create or clone your skills hub
+  lss remote [<github-url>] [--replace]              show or change the repo the hub syncs through
   lss doctor                                           check git, hub, targets and portability
 
 Skills
@@ -184,7 +191,7 @@ This program
   lss version
 
 Interface
-  lss  or  lss ui                                      open the web interface in your browser
+  lss  or  lss ui [--background]                      open the web interface in your browser
 
 Environment: LSS_HOME (default ~/.lss)
 `)

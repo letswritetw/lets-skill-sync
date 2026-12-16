@@ -77,16 +77,19 @@ type skip struct {
 
 // report collects what a command did, for the interface.
 type report struct {
-	Installed  []string    `json:"installed,omitempty"`
-	Updated    []string    `json:"updated,omitempty"`
-	Removed    []string    `json:"removed,omitempty"`
-	Reattached []string    `json:"reattached,omitempty"`
-	Failed     []failure   `json:"failed,omitempty"` // skills an install left out, and why
-	Synced     bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
-	NoAgents   bool        `json:"no_agents,omitempty"`
-	Deployed   []deployed  `json:"deployed,omitempty"`
-	Latest     *latestInfo `json:"latest,omitempty"`    // self-update: newest release
-	Installer  bool        `json:"installer,omitempty"` // self-update opened the macOS installer
+	Installed  []string `json:"installed,omitempty"`
+	Updated    []string `json:"updated,omitempty"`
+	Removed    []string `json:"removed,omitempty"`
+	Reattached []string `json:"reattached,omitempty"`
+	// Remote says what lss remote did: moved, renamed, conflict or replaced
+	Remote    string      `json:"remote,omitempty"`
+	Backup    string      `json:"backup,omitempty"` // where a replaced hub was kept
+	Failed    []failure   `json:"failed,omitempty"` // skills an install left out, and why
+	Synced    bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
+	NoAgents  bool        `json:"no_agents,omitempty"`
+	Deployed  []deployed  `json:"deployed,omitempty"`
+	Latest    *latestInfo `json:"latest,omitempty"`    // self-update: newest release
+	Installer bool        `json:"installer,omitempty"` // self-update opened the macOS installer
 }
 
 // failure is one skill a command could not handle.
