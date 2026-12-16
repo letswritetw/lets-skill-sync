@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Download, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
+import { ChevronRight, Download, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Table from "@/components/ui/Table.vue";
@@ -35,6 +35,34 @@ const groups = computed(() => {
   rows.forEach((s) => m.set(repoOf(s), [...(m.get(repoOf(s)) ?? []), s]));
   return [...m];
 });
+// A source with several skills folds into one row; the choice per source is
+// remembered, and a filter always shows its matches.
+const FOLD_KEY = "lss-skill-groups";
+const folds = ref<Record<string, boolean>>(JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"));
+const foldable = (items: Skill[]) => items.length > 1;
+const isOpen = (repo: string, items: Skill[]) => !foldable(items) || !!filter.value.trim() || (folds.value[repo] ?? false);
+function toggle(repo: string, items: Skill[]) {
+  folds.value = { ...folds.value, [repo]: !isOpen(repo, items) };
+  localStorage.setItem(FOLD_KEY, JSON.stringify(folds.value));
+}
+const allOpen = computed(() => groups.value.filter(([, i]) => foldable(i)).every(([r, i]) => isOpen(r, i)));
+function toggleAll() {
+  const open = !allOpen.value;
+  folds.value = Object.fromEntries(groups.value.filter(([, i]) => foldable(i)).map(([r]) => [r, open]));
+  localStorage.setItem(FOLD_KEY, JSON.stringify(folds.value));
+}
+// what a folded row shows: per agent all / some / none, and the badges summed
+function reachOf(items: Skill[], t: Parameters<typeof reaches>[1]) {
+  const n = items.filter((s) => reaches(s, t)).length;
+  return n === items.length ? "true" : n ? "some" : "false";
+}
+const sum = (items: Skill[]) => ({
+  updates: items.filter((s) => s.update_to).length,
+  high: items.reduce((a, s) => a + (s.high || 0), 0),
+  medium: items.reduce((a, s) => a + (s.medium || 0), 0),
+  excluded: items.filter((s) => s.excluded).length,
+});
+
 const current = computed(() => skills.value.find((s) => s.name === selected.value));
 const checkedText = computed(() => {
   if (checking.value) return "正在 GitHub 檢查新版本…";
@@ -89,6 +117,8 @@ async function remove(name: string) {
 }
 function select(name: string) {
   selected.value = name;
+  const g = groups.value.find(([, items]) => items.some((s) => s.name === name));
+  if (g && !isOpen(g[0], g[1])) toggle(g[0], g[1]);
 }
 
 watch(selected, async (name) => {
@@ -131,6 +161,7 @@ defineExpose({ openInstall, newSkill, select });
         <Button v-if="waiting.length" variant="outline" size="sm" :prefix-icon="RefreshCw" :disabled="!!busy"
           @click="run(['update'], '全部更新', '已全部更新到最新版本')">更新 {{ waiting.length }} 個新版</Button>
         <Button v-else variant="outline" color="neutral" size="sm" :prefix-icon="Search" :loading="checking" @click="checkUpdates(true)">檢查更新</Button>
+        <Button v-if="groups.some(([, i]) => foldable(i)) && !filter.trim()" variant="soft" color="neutral" size="sm" @click="toggleAll">{{ allOpen ? "全部收合" : "全部展開" }}</Button>
         <Button size="sm" :prefix-icon="Download" @click="openInstall">安裝 skill</Button>
       </div>
     </header>
@@ -148,8 +179,40 @@ defineExpose({ openInstall, newSkill, select });
         </thead>
       </template>
       <tbody v-for="[repo, items] in groups" :key="repo">
-        <tr class="reach-group"><th scope="rowgroup" :colspan="agents.length + 2">{{ repo }}<span class="quiet">{{ items.length }}</span></th></tr>
-        <tr v-for="s in items" :key="s.name" data-row :aria-selected="selected === s.name" @click="select(s.name)">
+        <tr v-if="!foldable(items) || isOpen(repo, items)" class="reach-group">
+          <th scope="rowgroup" :colspan="agents.length + 2">
+            <button v-if="foldable(items)" type="button" class="group-toggle" :aria-expanded="true" :disabled="!!filter.trim()" @click="toggle(repo, items)">
+              <ChevronRight class="group-chevron" aria-hidden="true" />{{ repo }}<span class="quiet">{{ items.length }} 個</span><span class="group-hint">收合</span>
+            </button>
+            <template v-else>{{ repo }}<span class="quiet">{{ items.length }}</span></template>
+          </th>
+        </tr>
+        <tr v-else class="reach-group reach-folded" data-row @click="toggle(repo, items)">
+          <th scope="rowgroup">
+            <button type="button" class="group-toggle" :aria-expanded="false" @click.stop="toggle(repo, items)">
+              <ChevronRight class="group-chevron" aria-hidden="true" />{{ repo }}<span class="quiet">{{ items.length }} 個</span><span class="group-hint">展開</span>
+            </button>
+            <span class="skill-desc group-names">{{ items.map((s) => s.name).join("、") }}</span>
+            <span class="status-inline mt-2 flex-wrap gap-1">
+              <Badge v-if="sum(items).updates" color="primary" size="sm">{{ sum(items).updates }} 個有新版</Badge>
+              <Badge v-if="sum(items).high" color="destructive" variant="soft" size="sm">{{ sum(items).high }} 項高風險</Badge>
+              <Badge v-else-if="sum(items).medium" color="warning" variant="soft" size="sm">{{ sum(items).medium }} 項要留意</Badge>
+            </span>
+          </th>
+          <td v-for="t in agents" :key="t.name" class="agent">
+            <span class="reach" :data-on="reachOf(items, t)" :title="{ true: '全部放進 ', some: '部分放進 ', false: '都沒有放進 ' }[reachOf(items, t)] + t.label" />
+            <span class="sr-only">{{ { true: "全部放進", some: "部分放進", false: "都沒有放進" }[reachOf(items, t)] }} {{ t.label }}</span>
+          </td>
+          <td class="status">
+            <span class="flex flex-wrap gap-1">
+              <Badge v-if="sum(items).updates" color="primary" size="sm">{{ sum(items).updates }} 個有新版</Badge>
+              <Badge v-if="sum(items).high" color="destructive" variant="soft" size="sm">{{ sum(items).high }} 項高風險</Badge>
+              <Badge v-else-if="sum(items).medium" color="warning" variant="soft" size="sm">{{ sum(items).medium }} 項要留意</Badge>
+              <Badge v-if="sum(items).excluded" color="secondary" variant="outline" size="sm">{{ sum(items).excluded }} 個這台不用</Badge>
+            </span>
+          </td>
+        </tr>
+        <tr v-for="s in isOpen(repo, items) ? items : []" :key="s.name" data-row :aria-selected="selected === s.name" @click="select(s.name)">
           <th scope="row" class="font-normal">
             <button type="button" class="skill-name" :aria-expanded="selected === s.name" @click.stop="select(s.name)">{{ s.name }}</button>
             <span class="skill-desc">{{ s.description || "沒有說明" }}</span>
