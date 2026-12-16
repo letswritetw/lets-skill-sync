@@ -6,7 +6,9 @@
 #                                    LSS_SIGN_INSTALLER to $GITHUB_ENV
 #   signing.sh sign <binary...>      sign programs (hardened runtime, timestamp)
 #   signing.sh notarize <file>       send a .pkg or .zip to Apple and wait;
-#                                    a .pkg gets the ticket stapled to it
+#                                    a .pkg gets the ticket stapled to it.
+#                                    Exits 75 when Apple's service is failing
+#                                    (the file stays signed, not notarized)
 #
 # Needs MACOS_CERTS_P12 (base64 of a .p12 with both certificates),
 # MACOS_CERTS_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID.
@@ -61,6 +63,19 @@ sign)
   done
   ;;
 notarize)
+  # check the Apple ID, app-specific password and team first: a wrong one
+  # is the person's to fix, a failing service is not
+  if hist="$(xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
+    --team-id "$APPLE_TEAM_ID" --output-format json 2>&1)"; then
+    echo "Apple ID, app-specific password and team accepted by the notary service"
+  else
+    echo "$hist"
+    case "$hist" in
+    *"status code: 5"*|*"try again"*) echo "the notary service is failing; not notarized this time"; exit 75 ;;
+    esac
+    echo "the notary service refused APPLE_ID / APPLE_APP_PASSWORD / APPLE_TEAM_ID"
+    exit 1
+  fi
   # Apple's service sometimes answers 5xx ("Please try again at a later
   # time"): try again a few times before giving up
   for try in 1 2 3 4; do
@@ -73,6 +88,9 @@ notarize)
   field() { printf '%s' "$out" | python3 -c 'import json,sys; t=sys.stdin.read(); print(json.loads(t[t.find("{"):t.rfind("}")+1]).get(sys.argv[1],""))' "$1" 2>/dev/null || true; }
   id="$(field id)"
   status="$(field status)"
+  case "$out" in *"status code: 5"*|*"try again"*)
+    [ -n "$status" ] || { echo "the notary service kept failing; $2 is signed but not notarized"; exit 75; } ;;
+  esac
   if [ "$status" != Accepted ]; then
     echo "notarization of $2 was not accepted (status: ${status:-none})"
     [ -n "$id" ] && xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" || true

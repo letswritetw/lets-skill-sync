@@ -138,8 +138,9 @@ jobs:
       - name: notarize it
         if: env.MACOS_CERTS_P12 != ''
         run: |
-          packaging/macos/signing.sh notarize dist/lss-macos.pkg
-          spctl --assess --type install --verbose=4 dist/lss-macos.pkg
+          rc=0; packaging/macos/signing.sh notarize dist/lss-macos.pkg || rc=$?
+          if [ "$rc" = 75 ]; then echo "::warning::Apple's notary service failed; lss-macos.pkg is signed but not notarized"; LSS_NOT_NOTARIZED=1; echo "LSS_NOT_NOTARIZED=1" >> "$GITHUB_ENV"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
+          [ -n "${LSS_NOT_NOTARIZED:-}" ] || spctl --assess --type install --verbose=4 dist/lss-macos.pkg
       - name: install it like a person would
         run: |
           sudo mkdir -p "/Applications/Lets Skill Sync.app"  # the v0.3.0 name, removed on upgrade
@@ -157,7 +158,7 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 "/Applications/Let's Skills Sync.app"
           codesign --verify --strict --verbose=2 /usr/local/bin/lss
-          spctl --assess --type execute --verbose=4 "/Applications/Let's Skills Sync.app"
+          [ -n "${LSS_NOT_NOTARIZED:-}" ] || spctl --assess --type execute --verbose=4 "/Applications/Let's Skills Sync.app"
 
   package-windows:
     runs-on: windows-latest

@@ -73,7 +73,8 @@ jobs:
           for a in arm64 amd64; do mkdir -p "x/$a" && tar -xzf "dist/lss_darwin_$a.tar.gz" -C "x/$a"; done
           packaging/macos/signing.sh sign x/arm64/lss x/amd64/lss
           (cd x && zip -q ../programs.zip arm64/lss amd64/lss)
-          packaging/macos/signing.sh notarize programs.zip
+          rc=0; packaging/macos/signing.sh notarize programs.zip || rc=$?
+          if [ "$rc" = 75 ]; then echo "::warning::Apple's notary service failed; lss for macOS is signed but not notarized"; LSS_NOT_NOTARIZED=1; echo "LSS_NOT_NOTARIZED=1" >> "$GITHUB_ENV"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
           for a in arm64 amd64; do tar -C "x/$a" -czf "out/lss_darwin_$a.tar.gz" lss README.md; done
       - name: installer
         run: |
@@ -82,9 +83,10 @@ jobs:
       - name: notarize the installer
         if: env.MACOS_CERTS_P12 != ''
         run: |
-          packaging/macos/signing.sh notarize out/lss-macos.pkg
+          rc=0; packaging/macos/signing.sh notarize out/lss-macos.pkg || rc=$?
+          if [ "$rc" = 75 ]; then echo "::warning::Apple's notary service failed; lss-macos.pkg is signed but not notarized"; LSS_NOT_NOTARIZED=1; echo "LSS_NOT_NOTARIZED=1" >> "$GITHUB_ENV"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
           pkgutil --check-signature out/lss-macos.pkg
-          spctl --assess --type install --verbose=4 out/lss-macos.pkg
+          [ -n "${LSS_NOT_NOTARIZED:-}" ] || spctl --assess --type install --verbose=4 out/lss-macos.pkg
       - uses: actions/upload-artifact@v4
         with:
           name: pkg
