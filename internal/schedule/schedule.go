@@ -18,7 +18,7 @@ import (
 
 const (
 	Label    = "tw.letswrite.lss.pull" // launchd label
-	TaskName = "lets-skill-sync pull"  // Windows task name
+	TaskName = "lets-skill-sync pull"  // Windows task name; kept so existing schedules keep working
 	Unit     = "lss-pull"              // systemd unit
 	cronMark = "# lss-pull"
 )
@@ -115,7 +115,7 @@ func systemdUnits(s *Spec) (string, string) {
 	for _, kv := range s.LssEnv {
 		env.WriteString("Environment=\"" + kv + "\"\n")
 	}
-	svc := "[Unit]\nDescription=lets-skill-sync: pull skills from GitHub and sync\n\n[Service]\nType=oneshot\n" +
+	svc := "[Unit]\nDescription=Let's Skills Sync: pull skills from GitHub and sync\n\n[Service]\nType=oneshot\n" +
 		env.String() + "ExecStart=\"" + s.Exe + "\" pull\nStandardOutput=append:" + s.Log + "\nStandardError=append:" + s.Log + "\n"
 	timer := fmt.Sprintf("[Unit]\nDescription=Run lss pull every %s\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=%ds\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
 		s.Every, int(s.Every.Seconds()))

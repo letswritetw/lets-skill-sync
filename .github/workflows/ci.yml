@@ -126,11 +126,14 @@ jobs:
           pkgutil --check-signature dist/lss-macos.pkg || true
       - name: install it like a person would
         run: |
+          sudo mkdir -p "/Applications/Lets Skill Sync.app"  # the v0.3.0 name, removed on upgrade
           sudo installer -pkg dist/lss-macos.pkg -target /
+          test ! -e "/Applications/Lets Skill Sync.app"
           /usr/local/bin/lss version
           lipo -archs /usr/local/bin/lss
-          test -x "/Applications/Lets Skill Sync.app/Contents/MacOS/lets-skill-sync"
-          plutil -lint "/Applications/Lets Skill Sync.app/Contents/Info.plist"
+          test -x "/Applications/Let's Skills Sync.app/Contents/MacOS/launcher"
+          test -f "/Applications/Let's Skills Sync.app/Contents/Resources/AppIcon.icns"
+          plutil -lint "/Applications/Let's Skills Sync.app/Contents/Info.plist"
           pkgutil --pkgs | grep tw.letswrite.lss
 
   package-windows:
@@ -157,7 +160,7 @@ jobs:
           & $exe version; if ($LASTEXITCODE) { exit 1 }
           $path = [Environment]::GetEnvironmentVariable("Path", "User")
           if (-not ($path -like "*Programs\lss*")) { throw "not on the user PATH: $path" }
-          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\lets-skill-sync.lnk"
+          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Let's Skills Sync.lnk"
           if (-not (Test-Path $lnk)) { throw "no Start menu shortcut" }
           $p = Start-Process msiexec -ArgumentList "/x", "dist\lss-windows-x64.msi", "/qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }

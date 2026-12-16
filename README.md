@@ -1,4 +1,8 @@
-# lets-skill-sync (`lss`)
+<p align="center"><img src="docs/logo.png" alt="Let's Skills Sync" width="480"></p>
+
+# Let's Skills Sync（`lss`）
+
+GitHub 專案名稱：`letswritetw/lets-skill-sync`。
 
 把 AI agent 的 **skills** 安裝一次，就透過 **GitHub** 同步到你所有裝置（macOS、Windows、Linux）上的所有 agent（Claude Code、Codex、Gemini CLI、Copilot CLI、Cursor、OpenCode、Windsurf…）。
 
@@ -45,8 +49,8 @@ hub/
 
 | 系統 | 下載 | 裝好之後 |
 |---|---|---|
-| macOS（M 系列和 Intel 都適用） | `lss-macos.pkg` | 「應用程式」裡會有 **Lets Skill Sync**，點它就打開介面；終端機也能直接打 `lss` |
-| Windows 11 | `lss-windows-x64.msi`（ARM 電腦用 `lss-windows-arm64.msi`） | 「開始」選單會有 **lets-skill-sync**；精靈最後一頁勾選「Open lets-skill-sync now」會直接打開 |
+| macOS（M 系列和 Intel 都適用） | `lss-macos.pkg` | 「應用程式」裡會有 **Let's Skills Sync**，點它就打開介面；終端機也能直接打 `lss` |
+| Windows 11 | `lss-windows-x64.msi`（ARM 電腦用 `lss-windows-arm64.msi`） | 「開始」選單會有 **Let's Skills Sync**；精靈最後一頁勾選「Open Let's Skills Sync now」會直接打開 |
 
 Windows 版裝在你自己的帳號底下，不需要系統管理員權限。Mac 版會要你輸入一次電腦密碼，因為要放到 `/usr/local/bin`。
 
@@ -55,8 +59,8 @@ Windows 版裝在你自己的帳號底下，不需要系統管理員權限。Mac
 - **Windows**：出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」。
 - **macOS**：出現「無法打開」時，到「系統設定 → 隱私權與安全性」往下捲，按「強制打開」，再雙擊一次。
 
-移除：Windows 到「設定 → 應用程式」移除 lets-skill-sync；macOS 在終端機執行
-`sudo rm /usr/local/bin/lss && sudo rm -rf "/Applications/Lets Skill Sync.app" && sudo pkgutil --forget tw.letswrite.lss`。
+移除：Windows 到「設定 → 應用程式」移除 Let's Skills Sync；macOS 在終端機執行
+`sudo rm /usr/local/bin/lss && sudo rm -rf "/Applications/Let's Skills Sync.app" && sudo pkgutil --forget tw.letswrite.lss`。
 
 不想用安裝精靈的話，同一頁也有 `install-lss-windows.cmd` 和 `install-lss-macos.zip`（解壓後雙擊 `.command`），雙擊就會跑下面的一行指令。
 

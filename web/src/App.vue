@@ -106,7 +106,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
     <SetupPage v-else-if="!state.initialized" />
 
     <div v-else class="flex min-h-screen flex-col items-start gap-4 p-3 lg:flex-row lg:items-stretch lg:gap-0 lg:p-0">
-      <Sidebar id="nav" v-model="page" label="lets-skill-sync" :groups="nav" variant="surface" collapsible="rail"
+      <Sidebar id="nav" v-model="page" label="Let's Skills Sync" :groups="nav" variant="surface" collapsible="rail"
         rounded="none" mobile-breakpoint-label="選單" class="border-0 lg:sticky lg:top-0 lg:h-screen lg:border-r">
         <template #header="{ collapsed }">
           <Logo :mark="collapsed" class="side-logo" />

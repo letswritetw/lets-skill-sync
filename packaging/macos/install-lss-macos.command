@@ -2,7 +2,7 @@
 # Double-click installer for lss on macOS.
 # Downloads the latest release, verifies its checksum, adds it to PATH, then opens the interface.
 cd "$HOME" || exit 1
-echo "正在安裝 lss（lets-skill-sync）…"
+echo "正在安裝 lss（Let's Skills Sync）…"
 echo
 if [ -n "${LSS_INSTALLER:-}" ]; then
   sh "$LSS_INSTALLER"

@@ -129,7 +129,7 @@ func (a *App) Run(args []string) error {
 }
 
 func (a *App) usage() {
-	a.printf(`lss — install skills once, sync them to every AI agent on every device via GitHub.
+	a.printf(`lss (Let's Skills Sync) — install skills once, sync them to every AI agent on every device via GitHub.
 
 Setup
   lss init [--repo <github-url>] [--name <device>]   create or clone your skills hub

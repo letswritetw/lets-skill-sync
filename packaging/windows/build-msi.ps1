@@ -26,6 +26,7 @@ Set-Content -Path $license -Value "{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\fs
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
 wix build (Join-Path $here "lss.wxs") -arch $Arch -o $Out `
   -d "Version=$v" -d "Exe=$((Resolve-Path $Exe).Path)" -d "License=$license" `
+  -d "Icons=$((Resolve-Path (Join-Path $here "..\icons")).Path)" `
   -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
 if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 Write-Host "built $Out"

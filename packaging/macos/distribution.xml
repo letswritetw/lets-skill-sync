@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>lets-skill-sync @VERSION@</title>
+  <title>Let&apos;s Skills Sync @VERSION@</title>
+  <background file="background.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
+  <background-darkAqua file="background.png" alignment="bottomleft" scaling="none" mime-type="image/png"/>
   <license file="LICENSE.txt"/>
-  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64"/>
   <domains enable_localSystem="true"/>
   <choices-outline>
     <line choice="default"><line choice="tw.letswrite.lss"/></line>

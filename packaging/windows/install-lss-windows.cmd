@@ -2,8 +2,8 @@
 rem Double-click installer for lss on Windows.
 rem Downloads the latest release, verifies its checksum, adds it to PATH, then opens the interface.
 setlocal
-title lets-skill-sync installer
-echo Installing lss (lets-skill-sync) ...
+title Let's Skills Sync installer
+echo Installing lss (Let's Skills Sync) ...
 echo.
 if defined LSS_INSTALLER (
   powershell -NoProfile -ExecutionPolicy Bypass -File "%LSS_INSTALLER%"
