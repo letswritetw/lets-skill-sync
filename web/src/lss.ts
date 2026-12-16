@@ -17,6 +17,7 @@ export interface Skill {
   medium: number;
   updated_at?: string;
   update_to?: string;
+  orphan?: boolean; // in the hub with no record of its source
 }
 export interface Target {
   name: string;
@@ -84,6 +85,7 @@ export const short = (c?: string) => (c ? c.slice(0, 7) : "");
 // repoOf names where a skill came from the way people say it: owner/repo,
 // or the folder name for a local git source.
 export const repoOf = (s: Skill) => {
+  if (s.orphan) return "來源不明";
   if (s.source === "local") return "自己寫的";
   if (/^file:/.test(s.source)) return s.source.replace(/\/+$/, "").split("/").pop()!;
   return s.source.replace(/^(https?:\/\/)?github\.com\//, "").replace(/\.git$/, "");
@@ -145,6 +147,7 @@ export interface Report {
   installed?: string[];
   updated?: string[];
   removed?: string[];
+  failed?: { skill: string; why: string; zh?: string }[];
   synced: boolean;
   no_agents?: boolean;
   latest?: { version: string; newer: boolean };
@@ -245,7 +248,7 @@ export const work = reactive({
   open: false,
   kind: "install" as WorkKind,
   subject: "", // what is being worked on, in one line
-  phase: "working" as "working" | "done" | "failed",
+  phase: "working" as "working" | "done" | "partial" | "failed",
   step: "" as Step | "",
   elapsed: 0,
   slow: false, // the source is on the network
@@ -283,12 +286,14 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
     return o;
   }
   work.outcome = o;
-  work.phase = o.ok ? "done" : "failed";
   const names = o.report?.installed ?? o.report?.updated ?? [];
-  if (o.ok && kind !== "remove") fresh.value = names;
+  // some skills of a pack went in, some did not
+  work.phase = o.ok ? "done" : names.length ? "partial" : "failed";
+  if (work.phase !== "failed" && kind !== "remove") fresh.value = names;
   if (!work.open) {
     // sent to the background: say how it went
-    if (o.ok) toast(`已${verb} ${(names.length ? names : o.report?.removed ?? [subject]).join("、")}`, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
+    if (work.phase === "partial") log.open = true;
+    else if (o.ok) toast(`已${verb} ${(names.length ? names : o.report?.removed ?? [subject]).join("、")}`, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
     else log.open = true;
   }
   return o;

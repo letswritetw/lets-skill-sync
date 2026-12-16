@@ -107,24 +107,19 @@ func (a *App) cmdInstall(args []string) error {
 		chosen[0].Name = *as
 	}
 
+	// Each skill is checked on its own: the ones that pass are installed and
+	// recorded, the others are listed with the reason. A failure never leaves
+	// a skill in the hub without its source.
 	a.step("scan")
 	var installed []string
+	var failed []failure
+	var lastErr error
 	for _, fd := range chosen {
-		if err := skill.ValidName(fd.Name); err != nil {
-			return zh(fmt.Errorf("%v (rename it with --name)", err), "skill 名稱 %q 不符合規則（只能用小寫英文、數字和 -），請用 --name 換個名字安裝。", fd.Name)
-		}
-		if old := c.man.Skills[fd.Name]; old != nil && !*force && old.Source != src.ID {
-			return zh(fmt.Errorf("skill %q already exists from %s; use --force to replace it or --name to install under another name", fd.Name, old.Source), "已經有一個叫 %s 的 skill，來自 %s。要換掉它請加 --force，或用 --name 換個名字安裝。", fd.Name, old.Source)
-		}
-		probs, err := skill.CheckPortable(fd.Dir)
-		if err != nil {
-			return err
-		}
-		for _, p := range probs {
-			a.printf("  warning: %s/%s %s\n", fd.Name, p.Path, p.Reason)
-		}
-		if err := a.checkSkill(fd.Name, fd.Dir, *allowRisky); err != nil {
-			return err
+		if err := a.admit(c, fd, src.ID, *force, *allowRisky); err != nil {
+			a.printf("  failed   %s: %s\n", fd.Name, firstLine(err.Error()))
+			failed = append(failed, failure{Skill: fd.Name, Why: firstLine(err.Error()), Zh: chinese(err)})
+			lastErr = err
+			continue
 		}
 		if err := fsutil.ReplaceDir(fd.Dir, c.hub.SkillPath(fd.Name), hubSkip); err != nil {
 			return err
@@ -146,6 +141,22 @@ func (a *App) cmdInstall(args []string) error {
 		installed = append(installed, fd.Name)
 		a.printf("  + %s %s\n", fd.Name, shortCommit(f.Commit))
 	}
+	a.note(func(r *report) { r.Failed = failed })
+	// what went wrong, once the others are safely in
+	result := func() error {
+		switch {
+		case len(failed) == 0:
+			return nil
+		case len(chosen) == 1:
+			return lastErr
+		case len(installed) == 0:
+			return zh(fmt.Errorf("none of the %d skills could be installed", len(failed)), "%d 個 skill 都沒有安裝，每個的原因列在下面。", len(failed))
+		}
+		return zh(fmt.Errorf("%d of %d skills not installed", len(failed), len(chosen)), "有 %d 個 skill 沒有安裝，原因列在下面；其他 %d 個已經裝好。", len(failed), len(installed))
+	}
+	if len(installed) == 0 {
+		return result()
+	}
 	a.step("hub")
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
@@ -160,10 +171,31 @@ func (a *App) cmdInstall(args []string) error {
 		a.printf("Installed %d skill(s). Run `lss push` to share with your other devices.\n", len(installed))
 	}
 	if *noSync {
-		return nil
+		return result()
 	}
 	a.step("deploy")
-	return a.syncDevice(c, syncOpts{quiet: true})
+	if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
+		return err
+	}
+	return result()
+}
+
+// admit decides whether one skill from a source may go into the hub.
+func (a *App) admit(c *ctx, fd source.Found, srcID string, force, allowRisky bool) error {
+	if err := skill.ValidName(fd.Name); err != nil {
+		return zh(fmt.Errorf("%v (rename it with --name)", err), "skill 名稱 %q 不符合規則（只能用小寫英文、數字和 -），請用 --name 換個名字安裝。", fd.Name)
+	}
+	if old := c.man.Skills[fd.Name]; old != nil && !force && old.Source != srcID {
+		return zh(fmt.Errorf("skill %q already exists from %s; use --force to replace it or --name to install under another name", fd.Name, old.Source), "已經有一個叫 %s 的 skill，來自 %s。要換掉它請加 --force，或用 --name 換個名字安裝。", fd.Name, old.Source)
+	}
+	probs, err := skill.CheckPortable(fd.Dir)
+	if err != nil {
+		return err
+	}
+	for _, p := range probs {
+		a.printf("  warning: %s/%s %s\n", fd.Name, p.Path, p.Reason)
+	}
+	return a.checkSkill(fd.Name, fd.Dir, allowRisky)
 }
 
 func (a *App) cmdUpdate(args []string) error {

@@ -79,11 +79,19 @@ type report struct {
 	Installed []string    `json:"installed,omitempty"`
 	Updated   []string    `json:"updated,omitempty"`
 	Removed   []string    `json:"removed,omitempty"`
-	Synced    bool        `json:"synced"` // a sync ran (it may have had nothing to do)
+	Failed    []failure   `json:"failed,omitempty"` // skills an install left out, and why
+	Synced    bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
 	NoAgents  bool        `json:"no_agents,omitempty"`
 	Deployed  []deployed  `json:"deployed,omitempty"`
 	Latest    *latestInfo `json:"latest,omitempty"`    // self-update: newest release
 	Installer bool        `json:"installer,omitempty"` // self-update opened the macOS installer
+}
+
+// failure is one skill a command could not handle.
+type failure struct {
+	Skill string `json:"skill"`
+	Why   string `json:"why"`          // English, as the command line says it
+	Zh    string `json:"zh,omitempty"` // the Chinese explanation, when there is one
 }
 
 func (a *App) note(fn func(r *report)) {

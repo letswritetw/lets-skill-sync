@@ -27,6 +27,7 @@
   --lss-line: light-dark(#167fff, #42a6f7);
   --lss-line-quiet: light-dark(#c4dcf5, #1e3248);
   --lss-wash: light-dark(#e3f1ff, #0b1f38);
+  --lss-band: light-dark(#eaf0f7, #0e1014);
 }
 
 [data-palette="lss"][data-mode="light"] {

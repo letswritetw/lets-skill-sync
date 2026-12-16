@@ -232,6 +232,9 @@ type uiSkill struct {
 	// UpdateTo is the upstream commit of a newer version found by the last
 	// update check (empty when none is waiting).
 	UpdateTo string `json:"update_to,omitempty"`
+	// Orphan marks a skill folder in the hub with no record of where it came
+	// from, as an install that failed halfway used to leave behind.
+	Orphan bool `json:"orphan,omitempty"`
 }
 
 type uiTarget struct {
@@ -284,8 +287,9 @@ func skillsOf(c *ctx) []uiSkill {
 	names, _ := c.hub.SkillNames()
 	out := []uiSkill{}
 	for _, n := range names {
-		s := uiSkill{Name: n, Source: "local"}
+		s := uiSkill{Name: n, Source: "local", Orphan: true}
 		if info := c.man.Skills[n]; info != nil {
+			s.Orphan = false
 			s.Source, s.Path, s.Ref, s.Commit = info.Source, info.Path, info.Ref, info.Commit
 			s.Description, s.Pinned, s.Targets, s.UpdatedAt = info.Description, info.Pinned, info.Targets, info.UpdatedAt
 		}

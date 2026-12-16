@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronRight, Download, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
+import { ChevronRight, CircleQuestionMark, Download, FolderGit2, Package, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Table from "@/components/ui/Table.vue";
@@ -50,6 +50,15 @@ function toggleAll() {
   const open = !allOpen.value;
   folds.value = Object.fromEntries(groups.value.filter(([, i]) => foldable(i)).map(([r]) => [r, open]));
   localStorage.setItem(FOLD_KEY, JSON.stringify(folds.value));
+}
+// a group's heading: what kind of source, owner and name apart
+function sourceOf(items: Skill[]) {
+  const s = items[0]!;
+  if (s.orphan) return { icon: CircleQuestionMark, owner: "", name: "來源不明", kind: "orphan" };
+  if (s.source === "local") return { icon: PenLine, owner: "", name: "自己寫的", kind: "local" };
+  const r = repoOf(s);
+  const i = r.indexOf("/");
+  return { icon: /github\.com/.test(s.source) ? Package : FolderGit2, owner: i > 0 ? r.slice(0, i + 1) : "", name: i > 0 ? r.slice(i + 1) : r, kind: "repo" };
 }
 // what a folded row shows: per agent all / some / none, and the badges summed
 function reachOf(items: Skill[], t: Parameters<typeof reaches>[1]) {
@@ -214,15 +223,15 @@ defineExpose({ openInstall, newSkill, select });
         <tr v-if="!foldable(items) || isOpen(repo, items)" class="reach-group">
           <th scope="rowgroup" :colspan="agents.length + 2">
             <button v-if="foldable(items)" type="button" class="group-toggle" :aria-expanded="true" :disabled="!!filter.trim()" @click="toggle(repo, items)">
-              <ChevronRight class="group-chevron" aria-hidden="true" />{{ repo }}<span class="quiet">{{ items.length }} 個</span><span class="group-hint">收合</span>
+              <ChevronRight class="group-chevron" aria-hidden="true" /><span class="group-title" :data-kind="sourceOf(items).kind"><component :is="sourceOf(items).icon" class="group-icon" aria-hidden="true" /><span class="group-owner">{{ sourceOf(items).owner }}</span>{{ sourceOf(items).name }}</span><span class="group-count">{{ items.length }}</span><span class="group-hint">收合</span>
             </button>
-            <template v-else>{{ repo }}<span class="quiet">{{ items.length }}</span></template>
+            <span v-else class="group-title" :data-kind="sourceOf(items).kind"><span class="group-chevron-space" aria-hidden="true" /><component :is="sourceOf(items).icon" class="group-icon" aria-hidden="true" /><span class="group-owner">{{ sourceOf(items).owner }}</span>{{ sourceOf(items).name }}<span class="group-count">{{ items.length }}</span></span>
           </th>
         </tr>
         <tr v-else class="reach-group reach-folded" data-row @click="toggle(repo, items)">
           <th scope="rowgroup">
             <button type="button" class="group-toggle" :aria-expanded="false" @click.stop="toggle(repo, items)">
-              <ChevronRight class="group-chevron" aria-hidden="true" />{{ repo }}<span class="quiet">{{ items.length }} 個</span><span class="group-hint">展開</span>
+              <ChevronRight class="group-chevron" aria-hidden="true" /><span class="group-title" :data-kind="sourceOf(items).kind"><component :is="sourceOf(items).icon" class="group-icon" aria-hidden="true" /><span class="group-owner">{{ sourceOf(items).owner }}</span>{{ sourceOf(items).name }}</span><span class="group-count">{{ items.length }}</span><span class="group-hint">展開</span>
             </button>
             <span class="skill-desc group-names">{{ items.map((s) => s.name).join("、") }}</span>
             <span class="status-inline mt-2 flex-wrap gap-1">
@@ -244,7 +253,7 @@ defineExpose({ openInstall, newSkill, select });
             </span>
           </td>
         </tr>
-        <tr v-for="s in isOpen(repo, items) ? items : []" :key="s.name" data-row :data-skill="s.name" :data-fresh="marked.includes(s.name) || undefined" :aria-selected="selected === s.name" @click="select(s.name)">
+        <tr v-for="(s, i) in isOpen(repo, items) ? items : []" :key="s.name" class="reach-member" :data-last="i === items.length - 1 || undefined" data-row :data-skill="s.name" :data-fresh="marked.includes(s.name) || undefined" :aria-selected="selected === s.name" @click="select(s.name)">
           <th scope="row" class="font-normal">
             <span class="skill-line"><button type="button" class="skill-name" :aria-expanded="selected === s.name" @click.stop="select(s.name)">{{ s.name }}</button><span v-if="marked.includes(s.name)" class="fresh-tag">{{ markLabel }}</span></span>
             <span class="skill-desc">{{ s.description || "沒有說明" }}</span>
@@ -320,7 +329,8 @@ defineExpose({ openInstall, newSkill, select });
 
       <dl class="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
         <dt class="text-balsa-muted-foreground">來源</dt>
-        <dd class="break-all font-mono">{{ current.source === "local" ? "自己寫的" : repoOf(current) + (current.path ? "/" + current.path : "") }}{{ current.ref ? "@" + current.ref : "" }}</dd>
+        <dd v-if="current.orphan">來源不明<span class="quiet mt-1 block text-xs">hub 裡有這個 skill，但沒有記錄它從哪裡來，多半是舊版 lss 安裝一整包時中途失敗留下的。從原來的地方重新安裝一次，就會接回來源，之後也能更新。</span></dd>
+        <dd v-else class="break-all font-mono">{{ current.source === "local" ? "自己寫的" : repoOf(current) + (current.path ? "/" + current.path : "") }}{{ current.ref ? "@" + current.ref : "" }}</dd>
         <template v-if="current.commit"><dt class="text-balsa-muted-foreground">版本</dt><dd class="font-mono">{{ short(current.commit) }}<template v-if="current.update_to"> → 新版 {{ short(current.update_to) }}</template></dd></template>
         <template v-if="current.updated_at"><dt class="text-balsa-muted-foreground">更新於</dt><dd>{{ when(current.updated_at) }}</dd></template>
         <template v-if="current.targets?.length"><dt class="text-balsa-muted-foreground">只給</dt><dd>{{ current.targets.join("、") }}</dd></template>

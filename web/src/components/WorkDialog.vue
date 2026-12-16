@@ -14,6 +14,7 @@ const verb = computed(() => ({ install: "安裝", update: "更新", remove: "移
 const title = computed(() => {
   if (work.phase === "working") return `正在${verb.value}`;
   if (work.phase === "failed") return `沒有${verb.value}完成`;
+  if (work.phase === "partial") return `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
   if (work.kind === "update" && !names.value.length) return "已經是最新版";
   return { install: "安裝好了", update: "更新好了", remove: "移除了" }[work.kind];
 });
@@ -21,13 +22,15 @@ const steps = computed(() => STEPS[work.kind]);
 const at = computed(() => Math.max(0, steps.value.findIndex((s) => s.step === work.step)));
 // done, now, todo or failed for each step
 function stateOf(i: number) {
-  if (work.phase === "done") return "done";
+  if (work.phase === "done" || work.phase === "partial") return "done";
   if (i < at.value) return "done";
   if (i === at.value) return work.phase === "failed" ? "failed" : "now";
   return "todo";
 }
 const report = computed(() => work.outcome?.report);
 const names = computed(() => report.value?.installed ?? report.value?.updated ?? report.value?.removed ?? []);
+const failed = computed(() => report.value?.failed ?? []);
+const finished = computed(() => work.phase === "done" || work.phase === "partial");
 const label = (n: string) => state.value?.targets.find((t) => t.name === n)?.label ?? n;
 const landed = computed(() =>
   (report.value?.deployed ?? []).flatMap((d) =>
@@ -59,8 +62,9 @@ function look(name: string) {
     <div class="work" :aria-busy="work.phase === 'working'">
       <p class="work-subject">
         <span v-if="work.phase === 'done'" class="work-mark" aria-hidden="true"><Check /></span>
+        <span v-else-if="work.phase === 'partial'" class="work-mark" data-warn aria-hidden="true"><Check /></span>
         <span v-else-if="work.phase === 'failed'" class="work-mark" data-bad aria-hidden="true"><CircleAlert /></span>
-        <span class="work-names">{{ work.phase === "done" && names.length ? names.join("、") : work.subject }}</span>
+        <span class="work-names">{{ finished && names.length ? names.join("、") : work.subject }}</span>
       </p>
 
       <ol class="work-steps" :aria-label="`${verb}的步驟`">
@@ -77,7 +81,7 @@ function look(name: string) {
         已經 {{ work.elapsed }} 秒。{{ work.slow && work.step === "fetch" ? "從 GitHub 下載要看網路速度；" : "" }}可以先關掉這個視窗，好了會通知你。
       </p>
 
-      <template v-else-if="work.phase === 'done'">
+      <template v-else-if="finished">
         <div role="status" aria-live="polite" class="grid gap-3">
           <p v-if="work.kind === 'update' && !names.length" class="text-sm">沒有 skill 需要更新。</p>
           <ul v-if="landed.length && names.length" class="work-landed" :aria-label="work.kind === 'remove' ? '從哪些 agent 移除' : '放進了哪些 agent'">
@@ -86,6 +90,12 @@ function look(name: string) {
               <span class="sr-only">{{ work.kind === "remove" ? (a.ok ? "：已移除" : "：沒有移除") : a.ok ? "：已放進" : "：沒有放進" }}</span>
             </li>
           </ul>
+          <div v-if="failed.length" class="work-failed">
+            <p class="work-failed-head">沒有裝的 {{ failed.length }} 個</p>
+            <ul>
+              <li v-for="f in failed" :key="f.skill"><b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span></li>
+            </ul>
+          </div>
           <Alert v-for="(w, i) in work.outcome?.notes.warn ?? []" :id="`work-warn-${i}`" :key="i" size="sm" color="warning" variant="soft" :title="w" persistent />
         </div>
         <div v-if="names.length && (canPush || work.pushed)" class="work-push">
@@ -102,15 +112,21 @@ function look(name: string) {
         </div>
       </template>
 
-      <div v-else role="alert" class="grid gap-1">
+      <div v-else role="alert" class="grid gap-3">
         <p class="text-sm">{{ work.outcome?.errorZh }}</p>
+        <div v-if="failed.length" class="work-failed">
+          <ul>
+            <li v-for="f in failed" :key="f.skill"><b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span></li>
+          </ul>
+        </div>
         <p v-if="work.outcome?.error" class="quiet mono break-all text-xs">{{ work.outcome.error }}</p>
       </div>
     </div>
 
     <template #footer>
       <Button v-if="work.phase === 'working'" variant="outline" color="neutral" @click="close">在背景繼續</Button>
-      <template v-else-if="work.phase === 'done'">
+      <template v-else-if="finished">
+        <Button v-if="work.phase === 'partial'" variant="outline" color="neutral" @click="showLog">完整訊息</Button>
         <Button v-if="work.again" variant="outline" color="neutral" :prefix-icon="Download" @click="again">再安裝一個</Button>
         <Button v-if="work.kind !== 'remove' && names.length === 1" variant="outline" color="neutral" @click="look(names[0]!)">看看 {{ names[0] }}</Button>
         <Button @click="close">完成</Button>
