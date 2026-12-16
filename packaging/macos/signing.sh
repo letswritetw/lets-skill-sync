@@ -63,6 +63,10 @@ sign)
   done
   ;;
 notarize)
+  case "$APPLE_TEAM_ID" in
+  [A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]) ;;
+  *) echo "APPLE_TEAM_ID must be the 10-character Team ID (capital letters and digits, no spaces) from Membership details at developer.apple.com, not a name"; exit 1 ;;
+  esac
   # check the Apple ID, app-specific password and team first: a wrong one
   # is the person's to fix, a failing service is not
   if hist="$(xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
