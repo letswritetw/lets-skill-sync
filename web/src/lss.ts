@@ -181,9 +181,18 @@ function deployNotes(r: Report): { ok: string; warn: string[] } {
   return { ok: got.length ? `已同步到 ${got.join("、")}` : "", warn };
 }
 
-// run executes one lss command. It returns the skills to choose from when
-// the command needs a choice, so the caller can ask instead of failing.
-export async function run(args: string[], label: string, done?: string): Promise<Choice[] | null> {
+export interface Outcome {
+  ok: boolean;
+  choices?: Choice[];
+  report?: Report;
+  error?: string;
+  errorZh?: string;
+  notes: { ok: string; warn: string[] };
+}
+
+// exec runs one lss command and says how it went, without telling the user:
+// callers that show the result themselves (the install dialog) use it.
+export async function exec(args: string[], label: string): Promise<Outcome | null> {
   if (busy.value) return null;
   busy.value = label;
   running.value = args[0] === "-p" ? "project" : args[0]!;
@@ -196,22 +205,33 @@ export async function run(args: string[], label: string, done?: string): Promise
   busy.value = null;
   running.value = null;
   await refresh();
-  if (r.choices?.length) return r.choices;
   const text = (r.output || "").trimEnd() + (r.error ? "\n\n" + r.error : "");
   const ok = !r.error;
-  Object.assign(log, {
-    title: (ok ? "" : "沒有完成：") + label,
-    text: text || "沒有輸出。",
-    ok,
-    zh: ok ? "" : r.error_zh || "lss 回報了錯誤，下面是英文原文。看不懂的話，可以把它複製給我或到 GitHub 開 issue。",
-  });
-  if (!ok || READS.has(args.join(" "))) {
+  const errorZh = r.error_zh || "lss 回報了錯誤，下面是英文原文。看不懂的話，可以把它複製給我或到 GitHub 開 issue。";
+  if (!r.choices?.length) Object.assign(log, { title: (ok ? "" : "沒有完成：") + label, text: text || "沒有輸出。", ok, zh: ok ? "" : errorZh });
+  return { ok, choices: r.choices?.length ? r.choices : undefined, report: r.report, error: r.error, errorZh: ok ? undefined : errorZh, notes: deployNotes(r.report ?? { synced: false }) };
+}
+
+// run executes one lss command and reports the outcome as a toast or, for
+// failures and read-only commands, in the log. It returns the skills to
+// choose from when the command needs a choice.
+export async function run(args: string[], label: string, done?: string): Promise<Choice[] | null> {
+  const o = await exec(args, label);
+  if (!o) return null;
+  if (o.choices) return o.choices;
+  if (!o.ok || READS.has(args.join(" "))) {
     log.open = true;
     return null;
   }
-  const notes = deployNotes(r.report ?? { synced: false });
-  toast(done || "完成：" + label, notes.warn.length ? "warning" : "success", [notes.ok, ...notes.warn].filter(Boolean).join("；") || undefined);
+  toast(done || "完成：" + label, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
   return null;
+}
+
+// shortSource turns what the user pasted into something readable in one line.
+export function shortSource(s: string) {
+  s = s.trim().replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  if (/^(file:|\/|~|[A-Za-z]:[\\/])/.test(s)) return s.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+  return s;
 }
 
 export function showLog() {
