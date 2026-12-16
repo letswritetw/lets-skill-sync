@@ -313,6 +313,9 @@ func buildState() *uiState {
 		st.AutoUpdate = &uiAutoUpdate{Device: au.Device, Name: deviceName(c, au.Device), Every: au.Every, Mine: au.Device == c.dev.ID}
 	}
 	for _, t := range target.Builtin {
+		if !t.On(runtime.GOOS) {
+			continue
+		}
 		dt := c.dev.Targets[t.Name]
 		ut := uiTarget{Name: t.Name, Label: t.Label, Path: t.SkillsPath(runtime.GOOS), Detected: t.Detected()}
 		if dt != nil {

@@ -93,7 +93,7 @@ export const remoteName = (url?: string) =>
   (url ?? "").replace(/^.*github\.com[:/]/, "").replace(/\.git$/, "").replace(/\/+$/, "").split("/").slice(-2).join("/");
 const SHORT: Record<string, string> = {
   claude: "Claude", codex: "Codex", agents: ".agents", gemini: "Gemini", copilot: "Copilot",
-  cursor: "Cursor", opencode: "OpenCode", windsurf: "Windsurf",
+  cursor: "Cursor", opencode: "OpenCode", windsurf: "Windsurf", "xcode-claude": "Xcode Claude", "xcode-codex": "Xcode Codex",
 };
 export const agentShort = (t: Target) => SHORT[t.name] ?? t.label;
 // reaches says whether this device puts the skill into the agent's folder.

@@ -96,3 +96,16 @@ func skipWhy(detail string) string {
 	}
 	return detail
 }
+
+// osName is how people call a GOOS.
+func osName(goos string) string {
+	switch goos {
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	}
+	return goos
+}

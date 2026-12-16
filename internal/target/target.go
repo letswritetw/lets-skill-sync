@@ -3,6 +3,7 @@ package target
 
 import (
 	"os"
+	"runtime"
 	"sort"
 
 	"github.com/letswritetw/lets-skill-sync/internal/paths"
@@ -18,7 +19,13 @@ type Target struct {
 	Project string // skills folder relative to a project root
 	// OS-specific overrides of Skills, keyed by GOOS.
 	SkillsByOS map[string]string
+	// OS, when set, is the only GOOS the agent exists on (Xcode: darwin).
+	// Project skills are not limited: they live in the repo.
+	OS string
 }
+
+// On reports whether the agent can exist on goos.
+func (t Target) On(goos string) bool { return t.OS == "" || t.OS == goos }
 
 // SkillsPath returns the portable skills path for goos.
 func (t Target) SkillsPath(goos string) string {
@@ -40,6 +47,11 @@ var Builtin = []Target{
 	{Name: "cursor", Label: "Cursor", Skills: "~/.cursor/skills", Detect: "~/.cursor", Project: ".agents/skills"},
 	{Name: "opencode", Label: "OpenCode", Skills: "~/.config/opencode/skills", Detect: "~/.config/opencode", Project: ".opencode/skills"},
 	{Name: "windsurf", Label: "Windsurf", Skills: "~/.codeium/windsurf/skills", Detect: "~/.codeium/windsurf", Project: ".windsurf/skills"},
+	// Xcode 26.3+ agents keep their own config apart from the CLIs'.
+	{Name: "xcode-claude", Label: "Xcode Claude Agent", Skills: "~/Library/Developer/Xcode/CodingAssistant/ClaudeAgentConfig/skills",
+		Detect: "~/Library/Developer/Xcode/CodingAssistant/ClaudeAgentConfig", Project: ".claude/skills", OS: "darwin"},
+	{Name: "xcode-codex", Label: "Xcode Codex", Skills: "~/Library/Developer/Xcode/CodingAssistant/codex/skills",
+		Detect: "~/Library/Developer/Xcode/CodingAssistant/codex", Project: ".codex/skills", OS: "darwin"},
 }
 
 // Get returns the builtin target with the given name.
@@ -64,6 +76,9 @@ func Names() []string {
 
 // Detected reports whether the agent appears to be installed on this device.
 func (t Target) Detected() bool {
+	if !t.On(runtime.GOOS) {
+		return false
+	}
 	p, err := paths.Expand(t.Detect)
 	if err != nil || p == "" {
 		return false

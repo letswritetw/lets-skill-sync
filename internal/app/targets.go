@@ -28,8 +28,12 @@ func (a *App) cmdTargets(args []string) error {
 		return a.projectTargets(c, sub, args)
 	}
 	get := func(name string) (*hub.DeviceTarget, error) {
-		if _, ok := target.Get(name); !ok {
+		t, ok := target.Get(name)
+		if !ok {
 			return nil, fmt.Errorf("unknown target %q (known: %s)", name, strings.Join(target.Names(), ", "))
+		}
+		if !t.On(runtime.GOOS) {
+			return nil, zh(fmt.Errorf("%s only exists on %s", t.Label, t.OS), "%s 只有 %s 才有，這台電腦用不到。", t.Label, osName(t.OS))
 		}
 		dt := c.dev.Targets[name]
 		if dt == nil {
@@ -52,6 +56,9 @@ func (a *App) cmdTargets(args []string) error {
 	case "list", "ls":
 		a.printf("Device %s (%s), default mode %s\n\n", c.dev.Name, c.dev.OS, orDefault(c.dev.Mode, "auto"))
 		for _, t := range target.Builtin {
+			if !t.On(runtime.GOOS) {
+				continue
+			}
 			dt := c.dev.Targets[t.Name]
 			on := dt != nil && dt.Enabled
 			p := t.SkillsPath(runtime.GOOS)
@@ -69,7 +76,7 @@ func (a *App) cmdTargets(args []string) error {
 			if dt != nil && dt.Mode != "" {
 				mode = "  mode:" + dt.Mode
 			}
-			a.printf("%s%-9s %-40s %s%s%s\n", mark, t.Name, t.Label, p, mode, det)
+			a.printf("%s%-12s %-40s %s%s%s\n", mark, t.Name, t.Label, p, mode, det)
 		}
 		return nil
 	case "enable", "disable":

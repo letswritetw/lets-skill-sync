@@ -41,7 +41,7 @@ func plan(c *ctx) ([]*plannedTarget, error) {
 	var order []string
 	for _, t := range target.Builtin {
 		dt := c.dev.Targets[t.Name]
-		if dt == nil || !dt.Enabled {
+		if dt == nil || !dt.Enabled || !t.On(runtime.GOOS) {
 			continue
 		}
 		p := dt.Path

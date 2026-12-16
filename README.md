@@ -206,8 +206,10 @@ git add .lss .claude/skills .github/skills && git commit -m "Add project skills"
 | `cursor` | Cursor | `~/.cursor/skills` |
 | `opencode` | OpenCode | `~/.config/opencode/skills` |
 | `windsurf` | Windsurf | `~/.codeium/windsurf/skills` |
+| `xcode-claude` | Xcode 內建的 Claude Agent（僅 macOS） | `~/Library/Developer/Xcode/CodingAssistant/ClaudeAgentConfig/skills` |
+| `xcode-codex` | Xcode 內建的 Codex（僅 macOS） | `~/Library/Developer/Xcode/CodingAssistant/codex/skills` |
 
-`~` 在 Windows 是 `%USERPROFILE%`。路徑在 hub 裡一律以 `~/...` 形式儲存，到各裝置才轉成本機路徑。多個 agent 共用同一資料夾時（如 `codex` 與 `agents`），只會部署一次。
+`~` 在 Windows 是 `%USERPROFILE%`。路徑在 hub 裡一律以 `~/...` 形式儲存，到各裝置才轉成本機路徑。多個 agent 共用同一資料夾時（如 `codex` 與 `agents`），只會部署一次。標「僅 macOS」的 agent 在 Windows、Linux 上不會出現，hub 裡啟用了也只有 Mac 會部署。
 
 ## 跨平台設計重點
 

@@ -122,7 +122,7 @@ func (a *App) projectTargets(c *ctx, sub string, args []string) error {
 			if contains(c.man.Targets, t.Name) {
 				mark = "✓ "
 			}
-			a.printf("%s%-9s %-40s %s\n", mark, t.Name, t.Label, t.Project)
+			a.printf("%s%-12s %-40s %s\n", mark, t.Name, t.Label, t.Project)
 		}
 		return nil
 	case "enable", "disable":
