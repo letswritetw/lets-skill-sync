@@ -69,8 +69,10 @@ notarize)
     echo "$out"
     case "$out" in *"status code: 5"*|*"try again"*) echo "Apple's notary service failed (try $try of 4); waiting"; sleep $((try * 30)) ;; *) break ;; esac
   done
-  id="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
-  status="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
+  # the JSON answer, without any progress lines around it
+  field() { printf '%s' "$out" | python3 -c 'import json,sys; t=sys.stdin.read(); print(json.loads(t[t.find("{"):t.rfind("}")+1]).get(sys.argv[1],""))' "$1" 2>/dev/null || true; }
+  id="$(field id)"
+  status="$(field status)"
   if [ "$status" != Accepted ]; then
     echo "notarization of $2 was not accepted (status: ${status:-none})"
     [ -n "$id" ] && xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" || true
