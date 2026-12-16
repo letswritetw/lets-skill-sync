@@ -61,9 +61,14 @@ sign)
   done
   ;;
 notarize)
-  out="$(xcrun notarytool submit "$2" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" --wait --output-format json)" || true
-  echo "$out"
+  # Apple's service sometimes answers 5xx ("Please try again at a later
+  # time"): try again a few times before giving up
+  for try in 1 2 3 4; do
+    out="$(xcrun notarytool submit "$2" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
+      --team-id "$APPLE_TEAM_ID" --wait --output-format json 2>&1)" || true
+    echo "$out"
+    case "$out" in *"status code: 5"*|*"try again"*) echo "Apple's notary service failed (try $try of 4); waiting"; sleep $((try * 30)) ;; *) break ;; esac
+  done
   id="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
   status="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
   if [ "$status" != Accepted ]; then
