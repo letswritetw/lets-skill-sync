@@ -3,6 +3,7 @@ import { ref } from "vue";
 import Input from "@/components/ui/Input.vue";
 import Button from "@/components/ui/Button.vue";
 import { busy, run } from "@/lss";
+import Logo from "@/components/Logo.vue";
 
 const repo = ref("");
 const name = ref("");
@@ -25,7 +26,7 @@ function local() {
 <template>
   <main class="setup">
     <header>
-      <p class="wordmark setup-mark">lss<span>lets-skill-sync</span></p>
+      <Logo class="setup-logo" />
       <h1 class="setup-title">裝一次 skill，<br>每台電腦都拿得到。</h1>
       <p class="page-lede setup-lede">skills 放在你自己的 GitHub repo。Mac 和 Windows 連到同一個 repo，裝一次就同步到 Claude Code、Codex、Gemini 等工具。</p>
     </header>

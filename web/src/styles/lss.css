@@ -370,23 +370,23 @@ body {
 
 /* ---- shell ---- */
 
-.wordmark {
-  display: grid;
-  padding: 2px 8px 0;
-  font-family: var(--lss-display);
-  font-size: 1.9rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  color: var(--lss-line);
+.side-logo,
+.side-logo img {
+  display: block;
+  width: 164px;
+  height: auto;
 }
-.wordmark span {
-  margin-top: 4px;
-  color: var(--balsa-color-muted-foreground);
-  font-family: var(--lss-text);
-  font-size: 0.74rem;
-  font-weight: 500;
-  letter-spacing: 0;
+img.side-logo {
+  width: 28px;
+}
+.setup-logo,
+.setup-logo img {
+  display: block;
+  width: min(340px, 80vw);
+  height: auto;
+}
+.setup-logo {
+  margin: 0 0 36px -10px;
 }
 
 .reach-table .skill-name {
@@ -450,11 +450,6 @@ body {
   min-height: 100vh;
   margin: 0 auto;
   padding: 64px 24px;
-}
-.setup-mark {
-  padding: 0;
-  margin-bottom: 40px;
-  font-size: 2.4rem;
 }
 .setup-title {
   max-width: 15em;

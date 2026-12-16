@@ -19,6 +19,7 @@ import type { CommandGroup, CommandItem } from "@/components/ui/command";
 import { balsaTheme } from "@/themes/balsa";
 import { busy, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, refresh, run, state, toasts } from "@/lss";
 import RouteStrip from "@/components/RouteStrip.vue";
+import Logo from "@/components/Logo.vue";
 import SetupPage from "@/pages/SetupPage.vue";
 import SkillsPage from "@/pages/SkillsPage.vue";
 import AgentsPage from "@/pages/AgentsPage.vue";
@@ -108,7 +109,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
       <Sidebar id="nav" v-model="page" label="lets-skill-sync" :groups="nav" variant="surface" collapsible="rail"
         rounded="none" mobile-breakpoint-label="選單" class="border-0 lg:sticky lg:top-0 lg:h-screen lg:border-r">
         <template #header="{ collapsed }">
-          <p v-if="!collapsed" class="wordmark">lss<span>lets-skill-sync</span></p>
+          <Logo :mark="collapsed" class="side-logo" />
         </template>
         <template #footer="{ collapsed }">
           <Button v-if="!collapsed" variant="outline" color="neutral" size="sm" :prefix-icon="Search" class="w-full" @click="palette = true">
