@@ -10,10 +10,9 @@ import Drawer from "@/components/ui/Drawer.vue";
 import Alert from "@/components/ui/Alert.vue";
 import CodeBlock from "@/components/ui/CodeBlock.vue";
 import Skeleton from "@/components/ui/Skeleton.vue";
-import Kbd from "@/components/ui/Kbd.vue";
 import Checkbox from "@/components/ui/Checkbox.vue";
 import {
-  ask, busy, cachedDoc, checkUpdates, checking, repoOf, run, short, skillDoc, state, when,
+  agentShort, ask, busy, cachedDoc, checkUpdates, checking, reaches, repoOf, run, short, skillDoc, state, when,
   type Choice, type Finding, type Skill,
 } from "@/lss";
 
@@ -27,6 +26,7 @@ const doc = ref<{ content: string; findings: Finding[] | null } | null>(null);
 const docError = ref("");
 
 const skills = computed(() => state.value?.skills ?? []);
+const agents = computed(() => (state.value?.targets ?? []).filter((t) => t.enabled));
 const waiting = computed(() => skills.value.filter((s) => s.update_to));
 const groups = computed(() => {
   const q = filter.value.trim().toLowerCase();
@@ -41,7 +41,7 @@ const checkedText = computed(() => {
   const at = state.value?.updates_checked;
   const n = waiting.value.length;
   if (!at) return "還沒檢查過新版本。";
-  return (n ? `${n} 個 skill 有新版` : "全部都是最新版") + `，${when(at)} 檢查。`;
+  return (n ? `${n} 個 skill 有新版` : "全部都是最新版") + `，${when(at)} 檢查過。`;
 });
 
 const chosen = computed(() => offered.value.filter((c) => picked.value[c.name]).map((c) => c.name));
@@ -120,56 +120,71 @@ defineExpose({ openInstall, newSkill, select });
 </script>
 
 <template>
-  <section aria-labelledby="skills-title" class="grid gap-6">
-    <header class="flex flex-wrap items-end gap-4">
-      <div class="mr-auto">
-        <h1 id="skills-title" class="font-balsa-title text-3xl font-semibold">Skills <span class="text-balsa-muted-foreground">{{ skills.length }}</span></h1>
-        <p class="mt-1 text-sm text-balsa-muted-foreground" aria-live="polite">{{ checkedText }}</p>
+  <section aria-labelledby="skills-title">
+    <header class="page-head">
+      <div>
+        <h1 id="skills-title" class="page-title">Skills<span class="count">{{ skills.length }}</span></h1>
+        <p class="page-lede" aria-live="polite">{{ checkedText }}</p>
       </div>
-      <div class="flex w-full items-end gap-2 sm:w-auto">
-        <Input id="filter" v-model="filter" label="篩選名稱或說明" placeholder="篩選…" size="sm" class="w-full sm:w-56" />
-        <Kbd :keys="['/']" size="sm" accessible-label="按斜線鍵篩選" class="mb-2 hidden sm:inline-flex" />
+      <div class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+        <span class="label-sr w-full sm:w-56"><Input id="filter" v-model="filter" label="篩選名稱或說明" placeholder="篩選…（按 /）" size="sm" /></span>
+        <Button v-if="waiting.length" variant="outline" size="sm" :prefix-icon="RefreshCw" :disabled="!!busy"
+          @click="run(['update'], '全部更新', '已全部更新到最新版本')">更新 {{ waiting.length }} 個新版</Button>
+        <Button v-else variant="outline" color="neutral" size="sm" :prefix-icon="Search" :loading="checking" @click="checkUpdates(true)">檢查更新</Button>
+        <Button size="sm" :prefix-icon="Download" @click="openInstall">安裝 skill</Button>
       </div>
-      <Button :prefix-icon="Download" @click="openInstall">安裝 skill</Button>
     </header>
 
-    <Alert v-if="waiting.length" id="updates" color="info" variant="soft" :icon="RefreshCw"
-      :title="`${waiting.length} 個 skill 在 GitHub 上有新版`" :description="waiting.map((s) => s.name).join('、')">
-      <template #actions>
-        <Button size="sm" :disabled="!!busy" @click="run(['update'], '全部更新', '已全部更新到最新版本')">全部更新</Button>
-      </template>
-    </Alert>
-
-    <Table caption="Skills，依來源分組" variant="surface" density="compact" :column-count="3" :empty="!groups.length"
+    <Table caption="Skills 與這台電腦的 agents：實心點代表已放進那個 agent" class="reach-table" variant="surface"
+      :column-count="agents.length + 2" :empty="!groups.length"
       :empty-text="skills.length ? `沒有符合「${filter}」的 skill，換個關鍵字，或按 Esc 清除篩選。` : '還沒有任何 skill。按「安裝 skill」，貼上 anthropics/skills/skills/pdf 試試看。'">
       <template #header>
-        <thead><tr><th scope="col">名稱</th><th scope="col" class="hidden md:table-cell">說明</th><th scope="col">狀態</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Skill</th>
+            <th v-for="t in agents" :key="t.name" scope="col" class="agent" :title="t.label">{{ agentShort(t) }}</th>
+            <th scope="col" class="status w-40">狀態</th>
+          </tr>
+        </thead>
       </template>
       <tbody v-for="[repo, items] in groups" :key="repo">
-        <tr><th scope="rowgroup" colspan="3" class="pt-5 text-xs font-medium text-balsa-muted-foreground">{{ repo }} · {{ items.length }}</th></tr>
-        <tr v-for="s in items" :key="s.name" :aria-selected="selected === s.name">
-          <th scope="row" class="font-medium">
-            <Button variant="soft" color="neutral" size="sm" :aria-expanded="selected === s.name" @click="select(s.name)">{{ s.name }}</Button>
-          </th>
-          <td class="hidden max-w-xl truncate text-balsa-muted-foreground md:table-cell">{{ s.description || "沒有說明" }}</td>
-          <td>
-            <span class="flex flex-wrap gap-1">
-              <Badge v-if="s.update_to" color="info" size="sm">有新版</Badge>
-              <Badge v-if="s.high" color="destructive" size="sm">{{ s.high }} 項高風險</Badge>
+        <tr class="reach-group"><th scope="rowgroup" :colspan="agents.length + 2">{{ repo }}<span class="quiet">{{ items.length }}</span></th></tr>
+        <tr v-for="s in items" :key="s.name" data-row :aria-selected="selected === s.name" @click="select(s.name)">
+          <th scope="row" class="font-normal">
+            <button type="button" class="skill-name" :aria-expanded="selected === s.name" @click.stop="select(s.name)">{{ s.name }}</button>
+            <span class="skill-desc">{{ s.description || "沒有說明" }}</span>
+            <span class="status-inline mt-2 flex-wrap gap-1">
+              <Badge v-if="s.update_to" color="primary" size="sm">有新版</Badge>
+              <Badge v-if="s.high" color="destructive" variant="soft" size="sm">{{ s.high }} 項高風險</Badge>
               <Badge v-else-if="s.medium" color="warning" variant="soft" size="sm">{{ s.medium }} 項要留意</Badge>
-              <Badge v-if="s.pinned" color="secondary" variant="outline" size="sm">固定</Badge>
+              <Badge v-if="s.pinned" color="secondary" variant="outline" size="sm">固定版本</Badge>
+              <Badge v-if="s.excluded" color="secondary" variant="outline" size="sm">這台不用</Badge>
+            </span>
+            <span v-if="agents.length" class="reach-sum">放進 {{ agents.filter((t) => reaches(s, t)).length }}/{{ agents.length }} 個 agent</span>
+          </th>
+          <td v-for="t in agents" :key="t.name" class="agent">
+            <span class="reach" :data-on="reaches(s, t)" :title="(reaches(s, t) ? '已放進 ' : '沒有放進 ') + t.label" />
+            <span class="sr-only">{{ reaches(s, t) ? "已放進" : "沒有放進" }} {{ t.label }}</span>
+          </td>
+          <td class="status">
+            <span class="flex flex-wrap gap-1">
+              <Badge v-if="s.update_to" color="primary" size="sm">有新版</Badge>
+              <Badge v-if="s.high" color="destructive" variant="soft" size="sm">{{ s.high }} 項高風險</Badge>
+              <Badge v-else-if="s.medium" color="warning" variant="soft" size="sm">{{ s.medium }} 項要留意</Badge>
+              <Badge v-if="s.pinned" color="secondary" variant="outline" size="sm">固定版本</Badge>
               <Badge v-if="s.excluded" color="secondary" variant="outline" size="sm">這台不用</Badge>
             </span>
           </td>
         </tr>
       </tbody>
     </Table>
+    <p v-if="!agents.length && skills.length" class="quiet mt-3 text-sm">這台電腦還沒開啟任何 agent，skills 只存在 hub。到 Agents 頁打開要用的工具。</p>
 
-    <div class="flex flex-wrap gap-2">
-      <Button variant="outline" color="neutral" size="sm" :prefix-icon="Search" :loading="checking" @click="checkUpdates(true)">檢查更新</Button>
-      <Button variant="outline" color="neutral" size="sm" :prefix-icon="RefreshCw" :disabled="!!busy" @click="run(['update'], '全部更新', '已全部更新到最新版本')">全部更新</Button>
-      <Button variant="outline" color="neutral" size="sm" :prefix-icon="PenLine" :disabled="!!busy" @click="newSkill">寫一個新的 skill</Button>
-      <Button variant="outline" color="neutral" size="sm" :prefix-icon="Inbox" :disabled="!!busy" @click="adopt">收進電腦裡現有的 skills</Button>
+    <div class="mt-8 flex flex-wrap items-center gap-2">
+      <span class="quiet mr-2 text-sm">也可以</span>
+      <Button variant="soft" color="neutral" size="sm" :prefix-icon="PenLine" :disabled="!!busy" @click="newSkill">寫一個新的 skill</Button>
+      <Button variant="soft" color="neutral" size="sm" :prefix-icon="Inbox" :disabled="!!busy" @click="adopt">收進電腦裡現有的 skills</Button>
+      <Button variant="soft" color="neutral" size="sm" :prefix-icon="Search" :loading="checking" @click="checkUpdates(true)">再檢查一次新版</Button>
     </div>
   </section>
 

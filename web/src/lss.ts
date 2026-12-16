@@ -81,11 +81,28 @@ export const OS: Record<string, string> = { darwin: "macOS", windows: "Windows",
 export const when = (t: string) =>
   new Date(t).toLocaleString("zh-TW", { hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 export const short = (c?: string) => (c ? c.slice(0, 7) : "");
-export const repoOf = (s: Skill) => (s.source === "local" ? "自己寫的" : s.source.replace(/^github\.com\//, ""));
+// repoOf names where a skill came from the way people say it: owner/repo,
+// or the folder name for a local git source.
+export const repoOf = (s: Skill) => {
+  if (s.source === "local") return "自己寫的";
+  if (/^file:/.test(s.source)) return s.source.replace(/\/+$/, "").split("/").pop()!;
+  return s.source.replace(/^(https?:\/\/)?github\.com\//, "").replace(/\.git$/, "");
+};
+// remoteName shortens a hub remote to owner/repo.
+export const remoteName = (url?: string) =>
+  (url ?? "").replace(/^.*github\.com[:/]/, "").replace(/\.git$/, "").replace(/\/+$/, "").split("/").slice(-2).join("/");
+const SHORT: Record<string, string> = {
+  claude: "Claude", codex: "Codex", agents: ".agents", gemini: "Gemini", copilot: "Copilot",
+  cursor: "Cursor", opencode: "OpenCode", windsurf: "Windsurf",
+};
+export const agentShort = (t: Target) => SHORT[t.name] ?? t.label;
+// reaches says whether this device puts the skill into the agent's folder.
+export const reaches = (s: Skill, t: Target) => !s.excluded && (!s.targets?.length || s.targets.includes(t.name));
 
 export const state = ref<State | null>(null);
 export const offline = ref("");
 export const busy = ref<string | null>(null); // label of the running command
+export const running = ref<string | null>(null); // its first argument, e.g. "push"
 export const checking = ref(false);
 export const toasts = ref<readonly ToastItem[]>([]);
 export const log = reactive({ open: false, title: "", text: "", ok: true, zh: "" });
@@ -154,6 +171,7 @@ function deployNotes(r: Report): { ok: string; warn: string[] } {
 export async function run(args: string[], label: string, done?: string): Promise<Choice[] | null> {
   if (busy.value) return null;
   busy.value = label;
+  running.value = args[0] === "-p" ? "project" : args[0]!;
   let r: RunResult;
   try {
     r = await api<RunResult>("/api/run", { args });
@@ -161,6 +179,7 @@ export async function run(args: string[], label: string, done?: string): Promise
     r = { ok: false, output: "", error: (e as Error).message };
   }
   busy.value = null;
+  running.value = null;
   await refresh();
   if (r.choices?.length) return r.choices;
   const text = (r.output || "").trimEnd() + (r.error ? "\n\n" + r.error : "");

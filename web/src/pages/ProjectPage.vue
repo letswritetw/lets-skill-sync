@@ -19,13 +19,13 @@ function install() {
 
 <template>
   <section aria-labelledby="project-title" class="grid gap-6">
-    <header>
-      <h1 id="project-title" class="font-balsa-title text-3xl font-semibold">專案 skills <span v-if="project" class="text-balsa-muted-foreground">{{ project.skills.length }}</span></h1>
-      <p v-if="project" class="mt-1 max-w-2xl text-balsa-muted-foreground">
+    <header class="page-head mb-0"><div>
+      <h1 id="project-title" class="page-title">專案 skills<span v-if="project" class="count">{{ project.skills.length }}</span></h1>
+      <p v-if="project" class="page-lede">
         存在 <CodeBlock :code="project.root + '/.lss'" layout="inline" :copyable="false" />，並複製到 {{ project.targets.join("、") }} 的專案資料夾。跟程式碼一起 commit，隊友不裝 lss 也能用。
       </p>
-      <p v-else class="mt-1 max-w-2xl text-balsa-muted-foreground">讓 skills 跟著程式碼走，適合團隊共用。在終端機切到專案資料夾，執行下面的指令，再從那裡執行 lss，這一頁就會顯示那個專案的 skills。</p>
-    </header>
+      <p v-else class="page-lede">讓 skills 跟著程式碼走，適合團隊共用。在終端機切到專案資料夾，執行下面的指令，再從那裡執行 lss，這一頁就會顯示那個專案的 skills。</p>
+    </div></header>
 
     <CodeBlock v-if="!project" code="lss init -p" label="在專案資料夾執行" language="shell" />
 

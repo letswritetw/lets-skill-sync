@@ -6,10 +6,11 @@ import Switch from "@/components/ui/Switch.vue";
 import Select from "@/components/ui/Select.vue";
 import Button from "@/components/ui/Button.vue";
 import Badge from "@/components/ui/Badge.vue";
-import CodeBlock from "@/components/ui/CodeBlock.vue";
-import { ask, busy, run, state, type Target } from "@/lss";
+import { ask, busy, reaches, run, state, type Target } from "@/lss";
 
 const targets = computed(() => state.value?.targets ?? []);
+const on = computed(() => targets.value.filter((t) => t.enabled));
+const count = (t: Target) => (state.value?.skills ?? []).filter((s) => reaches(s, t)).length;
 const modes = [
   { value: "inherit", label: "跟這台電腦的設定" },
   { value: "auto", label: "自動" },
@@ -30,41 +31,46 @@ async function move(t: Target) {
 </script>
 
 <template>
-  <section aria-labelledby="agents-title" class="grid gap-6">
-    <header>
-      <h1 id="agents-title" class="font-balsa-title text-3xl font-semibold">Agents</h1>
-      <p class="mt-1 max-w-2xl text-balsa-muted-foreground">這台電腦要把 skills 交給哪些 AI 工具。每台電腦各自決定，不會影響其他電腦。</p>
+  <section aria-labelledby="agents-title">
+    <header class="page-head">
+      <div>
+        <h1 id="agents-title" class="page-title">Agents<span class="count">{{ on.length }}/{{ targets.length }}</span></h1>
+        <p class="page-lede">這台電腦要把 skills 交給哪些 AI 工具。每台電腦各自決定，不會影響其他電腦。</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" color="neutral" size="sm" :prefix-icon="Eye" :disabled="!!busy" @click="run(['sync', '--dry-run'], '先看會改什麼')">先看會改什麼</Button>
+        <Button size="sm" :prefix-icon="RefreshCw" :disabled="!!busy" @click="run(['sync'], '重新部署', '已重新部署到每個 agent')">重新部署</Button>
+      </div>
     </header>
 
-    <Table caption="這台電腦的 agents" variant="surface" :column-count="3">
+    <Table caption="這台電腦的 agents" class="agents-table" variant="surface" :column-count="3">
       <template #header>
-        <thead><tr><th scope="col">Agent</th><th scope="col">skills 資料夾</th><th scope="col">放置方式</th></tr></thead>
+        <thead><tr><th scope="col">Agent</th><th scope="col">skills 資料夾</th><th scope="col" class="w-48">放置方式</th></tr></thead>
       </template>
       <tbody>
-        <tr v-for="t in targets" :key="t.name">
-          <th scope="row" class="align-top">
-            <Switch :id="`target-${t.name}`" :model-value="t.enabled" :label="t.label" :hint="t.detected ? '這台有安裝' : '沒偵測到'"
+        <tr v-for="t in targets" :key="t.name" :data-off="!t.enabled || undefined">
+          <th scope="row" class="font-normal">
+            <Switch :id="`target-${t.name}`" :model-value="t.enabled" :label="t.label"
+              :hint="t.enabled ? `放了 ${count(t)} 個 skill` : t.detected ? '這台有安裝，還沒開啟' : '沒偵測到'"
               :disabled="!!busy" @update:model-value="(v) => toggle(t, v)" />
           </th>
-          <td class="align-top">
-            <span class="flex flex-wrap items-center gap-2">
-              <CodeBlock :code="t.path" layout="inline" :copyable="false" />
+          <td>
+            <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span class="mono break-all">{{ t.path }}</span>
               <Badge v-if="t.custom" color="secondary" variant="outline" size="sm">自訂</Badge>
-              <Button size="sm" variant="outline" color="neutral" :disabled="!!busy" @click="move(t)">變更</Button>
+              <Button size="sm" variant="soft" color="neutral" :disabled="!!busy" @click="move(t)">變更</Button>
             </span>
           </td>
-          <td class="align-top">
-            <Select :id="`mode-${t.name}`" :label="`${t.label} 的放置方式`" :options="modes" size="sm" :model-value="t.mode || 'inherit'"
-              :disabled="!!busy" @update:model-value="(v) => mode(t, String(v))" />
+          <td>
+            <span v-if="t.enabled" class="label-sr block">
+              <Select :id="`mode-${t.name}`" :label="`${t.label} 的放置方式`" :options="modes" size="sm" :model-value="t.mode || 'inherit'"
+                :disabled="!!busy" @update:model-value="(v) => mode(t, String(v))" />
+            </span>
+            <span v-else class="quiet text-sm">開啟後可以設定</span>
           </td>
         </tr>
       </tbody>
     </Table>
-
-    <div class="flex flex-wrap gap-2">
-      <Button :prefix-icon="RefreshCw" :disabled="!!busy" @click="run(['sync'], '重新部署', '已重新部署到每個 agent')">重新部署</Button>
-      <Button variant="outline" color="neutral" :prefix-icon="Eye" :disabled="!!busy" @click="run(['sync', '--dry-run'], '先看會改什麼')">先看會改什麼</Button>
-    </div>
-    <p class="text-sm text-balsa-muted-foreground">「自動」在 macOS 用捷徑連結、在 Windows 用 junction，兩種都不行時改成複製檔案。</p>
+    <p class="quiet mt-4 text-sm">放置方式選「自動」時，macOS 用捷徑連結、Windows 用 junction，兩種都不行時改成複製檔案。</p>
   </section>
 </template>

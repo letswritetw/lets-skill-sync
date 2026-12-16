@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { Eye, HeartPulse, ShieldCheck } from "@lucide/vue";
-import Card from "@/components/ui/Card.vue";
 import Switch from "@/components/ui/Switch.vue";
 import Select from "@/components/ui/Select.vue";
 import Button from "@/components/ui/Button.vue";
-import Separator from "@/components/ui/Separator.vue";
 import { OS, busy, run, state } from "@/lss";
 
 const st = computed(() => state.value!);
@@ -45,52 +43,55 @@ function autoUpdateEvery(v: string) {
 </script>
 
 <template>
-  <section aria-labelledby="settings-title" class="grid max-w-3xl gap-6">
-    <h1 id="settings-title" class="font-balsa-title text-3xl font-semibold">設定</h1>
-
-    <Card variant="surface" padding="lg" class="grid gap-5">
+  <section aria-labelledby="settings-title" class="max-w-4xl">
+    <header class="page-head">
       <div>
-        <h2 class="font-balsa-title text-lg font-semibold">自動同步</h2>
-        <p class="text-sm text-balsa-muted-foreground">三個都打開，任何一台電腦的變更和 skills 的新版，其他電腦會在下一次背景拉取時跟上。</p>
+        <h1 id="settings-title" class="page-title">設定</h1>
+        <p class="page-lede">三個自動化都打開，任何一台電腦的變更和 skills 的新版，其他電腦會在下一次背景拉取時跟上。</p>
       </div>
-      <Switch id="auto-push" :model-value="!!st.device?.auto_push" label="變更後自動推送" hint="安裝、更新、移除 skill 之後，馬上推到 GitHub。"
-        :disabled="!!busy" @update:model-value="(v) => run(['config', 'auto-push', v ? 'on' : 'off'], '自動推送', v ? '之後的變更會自動推送' : '已關閉自動推送')" />
-      <Separator />
-      <div class="flex flex-wrap items-start justify-between gap-4">
+    </header>
+
+    <h2 class="section-title mb-1">自動同步</h2>
+    <div class="mb-14">
+      <div class="setting">
+        <Switch id="auto-push" :model-value="!!st.device?.auto_push" label="變更後自動推送" hint="安裝、更新、移除 skill 之後，馬上推到 GitHub。"
+          :disabled="!!busy" @update:model-value="(v) => run(['config', 'auto-push', v ? 'on' : 'off'], '自動推送', v ? '之後的變更會自動推送' : '已關閉自動推送')" />
+      </div>
+      <div class="setting">
         <Switch id="schedule" :model-value="st.schedule" label="背景自動拉取" hint="用系統排程定時拉取並部署，紀錄寫在 ~/.lss/logs/pull.log。"
           :disabled="!!busy" @update:model-value="schedule" />
-        <Select id="schedule-every" label="拉取間隔" :options="pulls" :model-value="every" size="sm" class="w-40"
+        <Select id="schedule-every" label="拉取間隔" :options="pulls" :model-value="every" size="sm" class="w-44"
           :disabled="!!busy" @update:model-value="(v) => scheduleEvery(String(v))" />
       </div>
-      <Separator />
-      <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="setting">
         <Switch id="auto-update" :model-value="!!au?.mine" label="自動更新 skills" :hint="auHint"
           :disabled="!!busy" @update:model-value="autoUpdate" />
-        <Select id="auto-update-every" label="檢查頻率" :options="updates" :model-value="auEvery" size="sm" class="w-40"
+        <Select id="auto-update-every" label="檢查頻率" :options="updates" :model-value="auEvery" size="sm" class="w-44"
           :disabled="!!busy" @update:model-value="(v) => autoUpdateEvery(String(v))" />
       </div>
-    </Card>
+    </div>
 
-    <Card variant="surface" padding="lg" class="grid gap-4">
-      <div>
-        <h2 class="font-balsa-title text-lg font-semibold">檢查</h2>
-        <p class="text-sm text-balsa-muted-foreground">遇到問題先跑健康檢查，它會說明缺什麼、怎麼修。</p>
+    <h2 class="section-title mb-1">檢查</h2>
+    <div class="mb-14">
+      <div class="setting">
+        <div>
+          <p class="font-semibold">遇到問題時</p>
+          <p class="quiet text-sm">健康檢查會說明缺什麼、怎麼修；掃描會找出 skills 裡有風險的指令與隱藏文字。</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <Button size="sm" :prefix-icon="HeartPulse" :disabled="!!busy" @click="run(['doctor'], '健康檢查')">健康檢查</Button>
+          <Button size="sm" variant="outline" color="neutral" :prefix-icon="ShieldCheck" :disabled="!!busy" @click="run(['audit'], '掃描全部 skills')">掃描全部 skills</Button>
+          <Button size="sm" variant="outline" color="neutral" :prefix-icon="Eye" :disabled="!!busy" @click="run(['status'], '和 GitHub 比對')">和 GitHub 比對</Button>
+        </div>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <Button :prefix-icon="HeartPulse" :disabled="!!busy" @click="run(['doctor'], '健康檢查')">健康檢查</Button>
-        <Button variant="outline" color="neutral" :prefix-icon="ShieldCheck" :disabled="!!busy" @click="run(['audit'], '掃描全部 skills')">掃描全部 skills</Button>
-        <Button variant="outline" color="neutral" :prefix-icon="Eye" :disabled="!!busy" @click="run(['status'], '和 GitHub 比對')">和 GitHub 比對</Button>
-      </div>
-    </Card>
+    </div>
 
-    <Card variant="surface" padding="lg" class="grid gap-4">
-      <h2 class="font-balsa-title text-lg font-semibold">這台電腦</h2>
-      <dl class="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt class="text-balsa-muted-foreground">名稱</dt><dd>{{ st.device?.name }}（{{ OS[st.device?.os ?? ""] || st.device?.os }}）</dd>
-        <dt class="text-balsa-muted-foreground">lss 版本</dt><dd class="font-mono">{{ st.version }}</dd>
-        <dt class="text-balsa-muted-foreground">本機資料夾</dt><dd class="break-all font-mono">{{ st.hub }}</dd>
-        <dt class="text-balsa-muted-foreground">GitHub</dt><dd class="break-all font-mono">{{ st.remote || "尚未連接" }}</dd>
-      </dl>
-    </Card>
+    <h2 class="section-title mb-4">這台電腦</h2>
+    <dl class="facts">
+      <dt>名稱</dt><dd>{{ st.device?.name }}（{{ OS[st.device?.os ?? ""] || st.device?.os }}）</dd>
+      <dt>lss 版本</dt><dd class="mono">{{ st.version }}</dd>
+      <dt>本機資料夾</dt><dd class="mono break-all">{{ st.hub }}</dd>
+      <dt>GitHub</dt><dd class="mono break-all">{{ st.remote || "尚未連接" }}</dd>
+    </dl>
   </section>
 </template>
