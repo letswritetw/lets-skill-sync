@@ -118,6 +118,8 @@ func (a *App) Run(args []string) error {
 		return a.cmdDoctor(rest)
 	case "import":
 		return a.cmdImport(rest)
+	case "reattach":
+		return a.cmdReattach(rest)
 	case "audit":
 		return a.cmdAudit(rest)
 	case "config":
@@ -146,13 +148,14 @@ Setup
   lss doctor                                           check git, hub, targets and portability
 
 Skills
-  lss install <source> [--skill a,b | --all]           owner/repo, owner/repo/path, GitHub URL, git URL, ./folder
+  lss install <source> [--skill a,b | --all]           owner/repo, owner/repo/path, GitHub URL, git URL, ./folder, file.zip
   lss new <name>                                       start a new skill in the hub
   lss update [name...] [--check]                       refresh skills from their sources (--check: only look)
   lss remove <name...>                                 delete skills from the hub
   lss list                                             show skills and where they came from
   lss pin|unpin <name>                                 freeze a skill at its current commit
   lss import [--dry-run]                               adopt skills already in your agents' folders
+  lss reattach [source]                                find where skills of unknown source came from
   lss audit [name...]                                  scan skills for risky commands and hidden text
 
 Agents on this device

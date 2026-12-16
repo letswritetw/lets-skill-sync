@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/letswritetw/lets-skill-sync/internal/audit"
 	"github.com/letswritetw/lets-skill-sync/internal/deploy"
 )
 
@@ -76,15 +77,16 @@ type skip struct {
 
 // report collects what a command did, for the interface.
 type report struct {
-	Installed []string    `json:"installed,omitempty"`
-	Updated   []string    `json:"updated,omitempty"`
-	Removed   []string    `json:"removed,omitempty"`
-	Failed    []failure   `json:"failed,omitempty"` // skills an install left out, and why
-	Synced    bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
-	NoAgents  bool        `json:"no_agents,omitempty"`
-	Deployed  []deployed  `json:"deployed,omitempty"`
-	Latest    *latestInfo `json:"latest,omitempty"`    // self-update: newest release
-	Installer bool        `json:"installer,omitempty"` // self-update opened the macOS installer
+	Installed  []string    `json:"installed,omitempty"`
+	Updated    []string    `json:"updated,omitempty"`
+	Removed    []string    `json:"removed,omitempty"`
+	Reattached []string    `json:"reattached,omitempty"`
+	Failed     []failure   `json:"failed,omitempty"` // skills an install left out, and why
+	Synced     bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
+	NoAgents   bool        `json:"no_agents,omitempty"`
+	Deployed   []deployed  `json:"deployed,omitempty"`
+	Latest     *latestInfo `json:"latest,omitempty"`    // self-update: newest release
+	Installer  bool        `json:"installer,omitempty"` // self-update opened the macOS installer
 }
 
 // failure is one skill a command could not handle.
@@ -92,6 +94,18 @@ type failure struct {
 	Skill string `json:"skill"`
 	Why   string `json:"why"`          // English, as the command line says it
 	Zh    string `json:"zh,omitempty"` // the Chinese explanation, when there is one
+	// Risky lists the high-risk lines when the audit is what stopped it: the
+	// user may still install it after reading them.
+	Risky []audit.Finding `json:"risky,omitempty"`
+}
+
+func failureOf(name string, err error) failure {
+	f := failure{Skill: name, Why: firstLine(err.Error()), Zh: chinese(err)}
+	var re *riskError
+	if errors.As(err, &re) {
+		f.Risky = re.findings
+	}
+	return f
 }
 
 func (a *App) note(fn func(r *report)) {

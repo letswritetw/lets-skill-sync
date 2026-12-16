@@ -125,6 +125,7 @@ lss import
 # 3. 安裝新的 skills
 lss install anthropics/skills --skill pdf,docx      # 從多 skill 的 repo 挑
 lss install https://github.com/anthropics/skills/tree/main/skills/xlsx
+lss install ~/Downloads/team-skills.zip              # 從電腦裡的 zip 裝（介面上可以直接拖進來）
 lss new my-checklist                                  # 自己寫一個
 
 # 4. 推上 GitHub，並開啟自動同步
@@ -148,13 +149,14 @@ lss schedule on
 |---|---|
 | `lss` / `lss ui` | 打開操作介面 |
 | `lss init [--repo URL] [--name 名稱] [--mode auto\|link\|copy]` | 建立或 clone hub，註冊這台裝置，偵測已安裝的 agent |
-| `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex] [--allow-risky]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾 |
+| `lss install <來源> [--skill a,b \| --all] [--ref tag] [--name 新名稱] [--target claude,codex] [--allow-risky]` | 安裝 skill。來源可為 `owner/repo`、`owner/repo/子路徑`、`owner/repo@v1`、GitHub tree URL、任何 git URL、本機資料夾、`.zip` 檔。一包裡有幾個沒通過檢查時，其他的照裝，沒裝的會列出原因 |
 | `lss update [名稱...] [--check]` | 從來源更新；同一個 repo 只 clone 一次。`--check` 只檢查不更新 |
 | `lss remove <名稱...>` | 從 hub 移除，並從所有 agent 資料夾清掉 |
 | `lss list` | 列出 skills 與來源、commit |
 | `lss pin / unpin <名稱>` | 固定版本，`update` 會跳過 |
 | `lss new <名稱>` | 在 hub 建立新的 skill 範本 |
 | `lss import [--dry-run]` | 把 agent 資料夾裡還沒被管理的 skills 收進 hub（原檔備份到 `~/.lss/backups/`） |
+| `lss reattach [來源]` | 幫「來源不明」的 skill 找回來源（v0.3.3 以前安裝一整包中途失敗會留下這種 skill）。不給來源就到裝過的來源找 |
 | `lss audit [名稱...]` | 安全掃描（install、update、import 時也會自動執行） |
 | `lss sync [--dry-run] [--force]` | 把 hub 部署到這台的 agent 資料夾 |
 | `lss targets` | 列出 agent 與啟用狀態 |

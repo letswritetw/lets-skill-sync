@@ -174,6 +174,9 @@ func (a *App) cmdDoctor(args []string) error {
 	} else {
 		warn("no GitHub remote: devices cannot sync (lss init --repo <url>)")
 	}
+	if lost := orphans(c); len(lost) > 0 {
+		warn("%d skill(s) of unknown source: %s (run lss reattach)", len(lost), strings.Join(lost, ", "))
+	}
 	if ac, _ := gitx.Run(c.hub.Dir, "config", "core.autocrlf"); ac != "false" {
 		warn("core.autocrlf is %q in the hub; run lss init again to fix", ac)
 	}

@@ -31,13 +31,31 @@ func (a *App) checkSkill(name, dir string, allowRisky bool) error {
 		a.printf("  %-6s %s/%s:%d  [%s] %s\n", f.Severity, name, f.File, f.Line, f.Rule, f.Text)
 	}
 	if high > 0 && !allowRisky {
-		return zh(fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), "%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過下面列出的內容、確定可以信任，再在終端機加 --allow-risky 執行。", name, high)
+		var lines []audit.Finding
+		for _, f := range fs {
+			if f.Severity == audit.High {
+				lines = append(lines, f)
+			}
+		}
+		return &riskError{
+			zhError:  zhError{fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), fmt.Sprintf("%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過列出的內容、確定可以信任，再在介面按「仍要安裝」，或在終端機加 --allow-risky。", name, high)},
+			findings: lines,
+		}
 	}
 	if high+med > 0 {
 		a.printf("  (%s: %d high, %d medium — review before use)\n", name, high, med)
 	}
 	return nil
 }
+
+// riskError is a skill held back by high-risk findings, which the interface
+// shows so the user can decide to install it anyway.
+type riskError struct {
+	zhError
+	findings []audit.Finding
+}
+
+func (e *riskError) Unwrap() error { return &e.zhError }
 
 func (a *App) cmdAudit(args []string) error {
 	c, err := a.open()

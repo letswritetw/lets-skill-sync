@@ -1,24 +1,27 @@
 <script setup lang="ts">
 // One dialog for installs, updates and removals: the steps lss reports while
 // it works, then what changed, where it arrived, and the push that shares it.
-import { computed } from "vue";
-import { Check, CircleAlert, Download, LoaderCircle, Upload, X } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
+import { Check, CircleAlert, Download, LoaderCircle, ShieldAlert, Upload, X } from "@lucide/vue";
 import Modal from "@/components/ui/Modal.vue";
 import Button from "@/components/ui/Button.vue";
 import Alert from "@/components/ui/Alert.vue";
-import { STEPS, pushNow, showLog, state, work } from "@/lss";
+import { STEPS, installAnyway, pushNow, showLog, state, work } from "@/lss";
 
 const emit = defineEmits<{ open: [name: string] }>();
 
-const verb = computed(() => ({ install: "安裝", update: "更新", remove: "移除" })[work.kind]);
+const verb = computed(() => ({ install: "安裝", update: "更新", remove: "移除", reattach: "接回來源" })[work.kind]);
 const title = computed(() => {
   if (work.phase === "working") return `正在${verb.value}`;
-  if (work.phase === "failed") return `沒有${verb.value}完成`;
-  if (work.phase === "partial") return `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
+  if (work.phase === "failed") return work.kind === "reattach" ? "沒有接回來源" : `沒有${verb.value}完成`;
+  if (work.phase === "partial")
+    return work.kind === "reattach" ? `接回 ${names.value.length} 個，${failed.value.length} 個沒有接回` : `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
   if (work.kind === "update" && !names.value.length) return "已經是最新版";
-  return { install: "安裝好了", update: "更新好了", remove: "移除了" }[work.kind];
+  return { install: "安裝好了", update: "更新好了", remove: "移除了", reattach: "來源接回來了" }[work.kind];
 });
-const steps = computed(() => STEPS[work.kind]);
+const steps = computed(() =>
+  work.zip ? STEPS[work.kind].map((s) => (s.step === "fetch" ? { ...s, label: "解開 zip" } : s)) : STEPS[work.kind],
+);
 const at = computed(() => Math.max(0, steps.value.findIndex((s) => s.step === work.step)));
 // done, now, todo or failed for each step
 function stateOf(i: number) {
@@ -28,7 +31,11 @@ function stateOf(i: number) {
   return "todo";
 }
 const report = computed(() => work.outcome?.report);
-const names = computed(() => report.value?.installed ?? report.value?.updated ?? report.value?.removed ?? []);
+const names = computed(() => report.value?.installed ?? report.value?.updated ?? report.value?.reattached ?? report.value?.removed ?? []);
+// skills the audit held back: their lines can be read, then installed anyway
+const risky = computed(() => failed.value.filter((f) => f.risky?.length));
+const confirming = ref(false);
+watch(() => work.outcome, () => (confirming.value = false));
 const failed = computed(() => report.value?.failed ?? []);
 const finished = computed(() => work.phase === "done" || work.phase === "partial");
 const label = (n: string) => state.value?.targets.find((t) => t.name === n)?.label ?? n;
@@ -93,9 +100,30 @@ function look(name: string) {
           <div v-if="failed.length" class="work-failed">
             <p class="work-failed-head">沒有裝的 {{ failed.length }} 個</p>
             <ul>
-              <li v-for="f in failed" :key="f.skill"><b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span></li>
+              <li v-for="f in failed" :key="f.skill">
+                <b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span>
+                <details v-if="f.risky?.length" class="work-risky">
+                  <summary>看掃描到的 {{ f.risky.length }} 行</summary>
+                  <ol>
+                    <li v-for="(l, i) in f.risky" :key="i"><code>{{ l.file }}:{{ l.line }}</code><span>{{ l.text }}</span></li>
+                  </ol>
+                </details>
+              </li>
             </ul>
           </div>
+          <div v-if="risky.length" class="work-anyway">
+          <template v-if="!confirming">
+            <span>確定可以信任的話，可以略過安全掃描安裝。</span>
+            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ work.kind === "reattach" ? "接回" : "安裝" }} {{ risky.length }} 個</Button>
+          </template>
+          <template v-else>
+            <span><b>再確認一次：</b>上面列出的指令，會在 agent 使用這些 skill 時照著執行。</span>
+            <span class="flex gap-2">
+              <Button size="sm" variant="outline" color="neutral" @click="confirming = false">先不要</Button>
+              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ work.kind === "reattach" ? "接回" : "安裝" }}</Button>
+            </span>
+          </template>
+        </div>
           <Alert v-for="(w, i) in work.outcome?.notes.warn ?? []" :id="`work-warn-${i}`" :key="i" size="sm" color="warning" variant="soft" :title="w" persistent />
         </div>
         <div v-if="names.length && (canPush || work.pushed)" class="work-push">
@@ -113,13 +141,34 @@ function look(name: string) {
       </template>
 
       <div v-else role="alert" class="grid gap-3">
-        <p class="text-sm">{{ work.outcome?.errorZh }}</p>
+        <p v-if="failed.length !== 1" class="text-sm">{{ work.outcome?.errorZh }}</p>
         <div v-if="failed.length" class="work-failed">
-          <ul>
-            <li v-for="f in failed" :key="f.skill"><b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span></li>
+            <ul>
+            <li v-for="f in failed" :key="f.skill">
+              <b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span>
+              <details v-if="f.risky?.length" class="work-risky">
+                <summary>看掃描到的 {{ f.risky.length }} 行</summary>
+                <ol>
+                  <li v-for="(l, i) in f.risky" :key="i"><code>{{ l.file }}:{{ l.line }}</code><span>{{ l.text }}</span></li>
+                </ol>
+              </details>
+            </li>
           </ul>
         </div>
-        <p v-if="work.outcome?.error" class="quiet mono break-all text-xs">{{ work.outcome.error }}</p>
+        <p v-if="work.outcome?.error && !failed.length" class="quiet mono break-all text-xs">{{ work.outcome.error }}</p>
+        <div v-if="risky.length" class="work-anyway">
+          <template v-if="!confirming">
+            <span>確定可以信任的話，可以略過安全掃描安裝。</span>
+            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ work.kind === "reattach" ? "接回" : "安裝" }} {{ risky.length }} 個</Button>
+          </template>
+          <template v-else>
+            <span><b>再確認一次：</b>上面列出的指令，會在 agent 使用這些 skill 時照著執行。</span>
+            <span class="flex gap-2">
+              <Button size="sm" variant="outline" color="neutral" @click="confirming = false">先不要</Button>
+              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ work.kind === "reattach" ? "接回" : "安裝" }}</Button>
+            </span>
+          </template>
+        </div>
       </div>
     </div>
 
@@ -127,13 +176,13 @@ function look(name: string) {
       <Button v-if="work.phase === 'working'" variant="outline" color="neutral" @click="close">在背景繼續</Button>
       <template v-else-if="finished">
         <Button v-if="work.phase === 'partial'" variant="outline" color="neutral" @click="showLog">完整訊息</Button>
-        <Button v-if="work.again" variant="outline" color="neutral" :prefix-icon="Download" @click="again">再安裝一個</Button>
+        <Button v-if="work.again && work.kind === 'install'" variant="outline" color="neutral" :prefix-icon="Download" @click="again">再安裝一個</Button>
         <Button v-if="work.kind !== 'remove' && names.length === 1" variant="outline" color="neutral" @click="look(names[0]!)">看看 {{ names[0] }}</Button>
         <Button @click="close">完成</Button>
       </template>
       <template v-else>
         <Button variant="outline" color="neutral" @click="showLog">完整訊息</Button>
-        <Button v-if="work.again" @click="again">修改後再試</Button>
+        <Button v-if="work.again" @click="again">{{ work.kind === "reattach" ? "填上原本的位置再試" : "修改後再試" }}</Button>
         <Button v-else @click="close">關閉</Button>
       </template>
     </template>

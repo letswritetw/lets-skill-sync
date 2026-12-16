@@ -22,6 +22,19 @@ type Source struct {
 	Path     string // subfolder inside the repo, forward slashes
 	Ref      string // branch or tag; empty = default branch
 	Local    bool
+	Zip      bool // Local, and ID is a .zip file
+}
+
+// Recorded is what the manifest keeps as the skill's source: "local" for a
+// folder on this computer, "zip:<file name>" for a zip, else the ID.
+func (s Source) Recorded() string {
+	switch {
+	case s.Zip:
+		return "zip:" + filepath.Base(s.ID)
+	case s.Local:
+		return "local"
+	}
+	return s.ID
 }
 
 // Parse understands:
@@ -39,12 +52,12 @@ func Parse(arg string) (Source, error) {
 	if arg == "" {
 		return Source{}, fmt.Errorf("empty source")
 	}
-	if isLocal(arg) {
+	if isLocal(arg) || isZip(arg) {
 		abs, err := filepath.Abs(arg)
 		if err != nil {
 			return Source{}, err
 		}
-		return Source{ID: abs, Local: true}, nil
+		return Source{ID: abs, Local: true, Zip: isZip(arg)}, nil
 	}
 
 	ref := ""
@@ -94,6 +107,18 @@ func isGitHubHTTP(s string) bool {
 		strings.HasPrefix(s, "https://www.github.com/")
 }
 
+// isZip is true for a path ending in .zip that is a file on this computer
+// (a missing one too, when it is clearly a path, so the error says so).
+func isZip(s string) bool {
+	if !strings.EqualFold(filepath.Ext(s), ".zip") {
+		return false
+	}
+	if fi, err := os.Stat(s); err == nil {
+		return !fi.IsDir()
+	}
+	return isLocal(s)
+}
+
 func isLocal(s string) bool {
 	if strings.HasPrefix(s, ".") || strings.HasPrefix(s, "/") || strings.HasPrefix(s, "~") || filepath.IsAbs(s) {
 		return true
@@ -135,6 +160,9 @@ func (f *Fetched) Close() {
 // Fetch clones the source into a temporary folder (shallow) or, for a local
 // source, points at it directly.
 func Fetch(s Source) (*Fetched, error) {
+	if s.Zip {
+		return unzip(s.ID)
+	}
 	if s.Local {
 		root := filepath.Join(s.ID, filepath.FromSlash(s.Path))
 		if _, err := os.Stat(root); err != nil {

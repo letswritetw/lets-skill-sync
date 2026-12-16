@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronRight, CircleQuestionMark, Download, FolderGit2, Package, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
+import { ChevronRight, CircleQuestionMark, Download, FileArchive, FolderGit2, Link, Package, Upload, Link2, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Table from "@/components/ui/Table.vue";
@@ -12,13 +12,20 @@ import CodeBlock from "@/components/ui/CodeBlock.vue";
 import Skeleton from "@/components/ui/Skeleton.vue";
 import Checkbox from "@/components/ui/Checkbox.vue";
 import {
-  agentShort, ask, busy, cachedDoc, checkUpdates, checking, doWork, fresh, reaches, repoOf, run, short, shortSource, skillDoc, state, when, work,
+  agentShort, ask, busy, cachedDoc, isZipSource, uploadZip, checkUpdates, checking, doWork, fresh, reaches, repoOf, run, short, shortSource, skillDoc, state, when, work,
   type Choice, type Finding, type Skill,
 } from "@/lss";
 
 const filter = ref("");
 const installing = ref(false);
 const src = ref("");
+// a zip from this computer: picked or dropped, then sent to lss
+const tab = ref<"url" | "zip">("url");
+const zipFile = ref<File | null>(null);
+const zipPath = ref(""); // where lss keeps the uploaded copy
+const uploading = ref(false);
+const uploadError = ref("");
+const dragging = ref(false);
 const offered = ref<Choice[]>([]); // skills found in a multi-skill source
 const picked = ref<Record<string, boolean>>({});
 const selected = ref<string | null>(null);
@@ -56,6 +63,7 @@ function sourceOf(items: Skill[]) {
   const s = items[0]!;
   if (s.orphan) return { icon: CircleQuestionMark, owner: "", name: "來源不明", kind: "orphan" };
   if (s.source === "local") return { icon: PenLine, owner: "", name: "自己寫的", kind: "local" };
+  if (isZipSource(s)) return { icon: FileArchive, owner: "", name: repoOf(s), kind: "zip" };
   const r = repoOf(s);
   const i = r.indexOf("/");
   return { icon: /github\.com/.test(s.source) ? Package : FolderGit2, owner: i > 0 ? r.slice(0, i + 1) : "", name: i > 0 ? r.slice(i + 1) : r, kind: "repo" };
@@ -90,18 +98,83 @@ const markLabel = ref("剛裝好");
 
 function openInstall() {
   installing.value = true;
-  nextTick(() => document.getElementById("install-src")?.focus());
+  nextTick(() => document.getElementById(tab.value === "zip" ? "install-zip" : "install-src")?.focus());
 }
 watch(src, () => (offered.value = []));
+watch(zipFile, () => {
+  zipPath.value = "";
+  offered.value = [];
+  uploadError.value = "";
+});
+function takeZip(f?: File | null) {
+  if (!f) return;
+  if (!/\.zip$/i.test(f.name)) {
+    uploadError.value = `${f.name} 不是 zip 檔。`;
+    return;
+  }
+  tab.value = "zip";
+  zipFile.value = f;
+}
+function dropZip(e: DragEvent) {
+  dragging.value = false;
+  takeZip(e.dataTransfer?.files?.[0]);
+}
+const size = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
+// skills of unknown source: find where they came from
+const lost = computed(() => skills.value.filter((s) => s.orphan));
+const reattaching = ref(false);
+const reSrc = ref("");
+const reZip = ref<File | null>(null);
+function openReattach() {
+  selected.value = null;
+  reSrc.value = "";
+  reZip.value = null;
+  reattaching.value = true;
+}
+async function reattach() {
+  let s = reSrc.value.trim();
+  let subject = s ? shortSource(s) : "你裝過的來源";
+  if (reZip.value) {
+    try {
+      s = await uploadZip(reZip.value);
+    } catch (e) {
+      uploadError.value = (e as Error).message;
+      return;
+    }
+    subject = reZip.value.name;
+  }
+  reattaching.value = false;
+  doWork("reattach", s ? ["reattach", s] : ["reattach"], subject, { zip: !!reZip.value, slow: !reZip.value, again: openReattach });
+}
+const ready = computed(() => (tab.value === "zip" ? !!zipFile.value : !!src.value.trim()));
+
 async function install(all = false) {
-  const s = src.value.trim();
+  let s = src.value.trim();
+  let subject = shortSource(s);
+  if (tab.value === "zip") {
+    if (!zipFile.value) return;
+    if (!zipPath.value) {
+      uploading.value = true;
+      try {
+        zipPath.value = await uploadZip(zipFile.value);
+      } catch (e) {
+        uploadError.value = "zip 沒有傳到 lss：" + (e as Error).message;
+        return;
+      } finally {
+        uploading.value = false;
+      }
+    }
+    s = zipPath.value;
+    subject = zipFile.value.name;
+  }
   if (!s) return;
   const args = ["install", s];
   if (all) args.push("--all");
   else if (chosen.value.length) args.push("--skill", chosen.value.join(","));
-  const subject = shortSource(s) + (chosen.value.length ? `（${chosen.value.length} 個）` : "");
+  if (chosen.value.length) subject += `（${chosen.value.length} 個）`;
   installing.value = false;
-  const o = await doWork("install", args, subject, { slow: !/^(file:|\/|~|\.|[A-Za-z]:[\\/])/.test(s), again: openInstall });
+  const zip = tab.value === "zip";
+  const o = await doWork("install", args, subject, { slow: !zip && !/^(file:|\/|~|\.|[A-Za-z]:[\\/])/.test(s), zip, again: openInstall });
   if (o?.choices) {
     // the source holds several skills: ask which
     offered.value = o.choices;
@@ -110,8 +183,9 @@ async function install(all = false) {
     return;
   }
   if (o?.ok) {
-    // the next install starts from an empty box; a failure keeps the text
+    // the next install starts empty; a failure keeps what was chosen
     src.value = "";
+    zipFile.value = null;
     offered.value = [];
     picked.value = {};
   }
@@ -207,6 +281,11 @@ defineExpose({ openInstall, newSkill, select });
       </div>
     </header>
 
+    <Alert v-if="lost.length" id="lost" class="mb-4" color="warning" variant="soft" :icon="CircleQuestionMark" persistent
+      :title="`${lost.length} 個 skill 來源不明：${lost.map((s) => s.name).join('、')}`"
+      description="hub 裡有它們，但沒有記錄從哪裡來，多半是舊版 lss 安裝一整包時中途失敗留下的，所以沒辦法更新。接回來源之後就能照常更新。">
+      <template #actions><Button size="sm" variant="outline" :prefix-icon="Link2" :disabled="!!busy" @click="openReattach">接回來源</Button></template>
+    </Alert>
     <Table caption="Skills 與這台電腦的 agents：實心點代表已放進那個 agent" class="reach-table" variant="surface"
       :column-count="agents.length + 2" :empty="!groups.length"
       :empty-text="skills.length ? `沒有符合「${filter}」的 skill，換個關鍵字，或按 Esc 清除篩選。` : '還沒有任何 skill。按「安裝 skill」，貼上 anthropics/skills/skills/pdf 試試看。'">
@@ -293,10 +372,34 @@ defineExpose({ openInstall, newSkill, select });
   </section>
 
   <Modal id="install" v-model="installing" title="安裝 skill" variant="surface" close-label="取消"
-    description="貼 GitHub 網址、owner/repo/資料夾 或電腦裡的資料夾。每次安裝前都會先做安全掃描。">
-    <form id="install-form" class="grid gap-4" novalidate @submit.prevent="install()">
-      <Input id="install-src" v-model="src" label="從哪裡安裝" placeholder="anthropics/skills/skills/pdf" required
-        hint="repo 裡有很多個 skill 時，會先列出來讓你勾選。" />
+    description="從網址、電腦裡的資料夾或 zip 檔安裝。每次安裝前都會先做安全掃描。">
+    <form id="install-form" class="grid gap-4" novalidate @submit.prevent="install()"
+      @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="dropZip">
+      <div class="seg" role="tablist" aria-label="從哪裡安裝">
+        <button id="tab-url" type="button" role="tab" :aria-selected="tab === 'url'" aria-controls="pane-url" @click="tab = 'url'"><Link aria-hidden="true" />網址或資料夾</button>
+        <button id="tab-zip" type="button" role="tab" :aria-selected="tab === 'zip'" aria-controls="pane-zip" @click="tab = 'zip'"><FileArchive aria-hidden="true" />zip 檔</button>
+      </div>
+      <div v-if="tab === 'url'" id="pane-url" role="tabpanel" aria-labelledby="tab-url">
+        <Input id="install-src" v-model="src" label="網址或資料夾" placeholder="anthropics/skills/skills/pdf" required
+          hint="GitHub 網址、owner/repo/資料夾，或電腦裡資料夾的完整路徑。repo 裡有很多個 skill 時，會先列出來讓你勾選。" />
+      </div>
+      <div v-else id="pane-zip" role="tabpanel" aria-labelledby="tab-zip" class="grid gap-2">
+        <label class="drop" for="install-zip" :data-over="dragging || undefined" :data-has="!!zipFile || undefined">
+          <input id="install-zip" type="file" accept=".zip,application/zip" class="sr-only" @change="takeZip(($event.target as HTMLInputElement).files?.[0])" />
+          <template v-if="zipFile">
+            <FileArchive class="drop-icon" aria-hidden="true" />
+            <span class="drop-name">{{ zipFile.name }}</span>
+            <span class="quiet text-sm">{{ size(zipFile.size) }} · 按這裡或拖另一個進來可以換</span>
+          </template>
+          <template v-else>
+            <Upload class="drop-icon" aria-hidden="true" />
+            <span class="drop-name">把 zip 拖進來</span>
+            <span class="quiet text-sm">或按這裡從電腦選檔案</span>
+          </template>
+        </label>
+        <p class="quiet text-xs">zip 裡可以有一個或好幾個 skill，每個 skill 是一個含 SKILL.md 的資料夾。之後要更新，再裝一次新的 zip 就好。</p>
+        <p v-if="uploadError" class="text-sm text-balsa-destructive" role="alert">{{ uploadError }}</p>
+      </div>
       <fieldset v-if="offered.length" class="grid gap-3">
         <legend class="mb-2 text-sm">這裡有 {{ offered.length }} 個 skill，勾選要安裝的（已選 {{ chosen.length }} 個）</legend>
         <div class="grid max-h-80 gap-3 overflow-y-auto pr-2">
@@ -306,9 +409,29 @@ defineExpose({ openInstall, newSkill, select });
     </form>
     <template #footer="{ close }">
       <Button variant="outline" color="neutral" @click="close">取消</Button>
-      <Button v-if="offered.length" variant="outline" :disabled="!!busy" @click="install(true)">全部安裝</Button>
-      <Button :disabled="!src.trim() || !!busy || (offered.length > 0 && !chosen.length)" @click="install()">
-        {{ offered.length ? `安裝選取的 ${chosen.length} 個` : "安裝" }}</Button>
+      <Button v-if="offered.length" variant="outline" :disabled="!!busy || uploading" @click="install(true)">全部安裝</Button>
+      <Button :disabled="!ready || !!busy || (offered.length > 0 && !chosen.length)" :loading="uploading" @click="install()">
+        {{ uploading ? "傳送 zip…" : offered.length ? `安裝選取的 ${chosen.length} 個` : "安裝" }}</Button>
+    </template>
+  </Modal>
+
+  <Modal id="reattach" v-model="reattaching" title="接回來源" variant="surface" close-label="取消"
+    description="lss 會先到你裝過的來源裡找同名的 skill。如果當初是從別的地方裝的，在下面填上它的位置。">
+    <form id="reattach-form" class="grid gap-4" novalidate @submit.prevent="reattach">
+      <Input id="reattach-src" v-model="reSrc" label="原本的位置（可以不填）" placeholder="例如 thedotmack/claude-mem" :disabled="!!reZip"
+        hint="GitHub 網址、owner/repo 或電腦裡的資料夾。" />
+      <div class="flex flex-wrap items-center gap-3 text-sm">
+        <label class="drop-mini" for="reattach-zip">
+          <input id="reattach-zip" type="file" accept=".zip,application/zip" class="sr-only" @change="reZip = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+          <FileArchive aria-hidden="true" />{{ reZip ? reZip.name : "或選一個 zip 檔" }}
+        </label>
+        <button v-if="reZip" type="button" class="quiet underline" @click="reZip = null">不用 zip</button>
+      </div>
+      <p class="quiet text-xs">內容跟來源一樣的，直接記下來源；不一樣的，會換成來源的版本（一樣先做安全掃描）。</p>
+    </form>
+    <template #footer="{ close }">
+      <Button variant="outline" color="neutral" @click="close">取消</Button>
+      <Button :disabled="!!busy" :prefix-icon="Link2" @click="reattach">{{ reSrc.trim() || reZip ? "從這裡接回" : "到裝過的來源找" }}</Button>
     </template>
   </Modal>
 
@@ -316,7 +439,8 @@ defineExpose({ openInstall, newSkill, select });
     :title="current?.name ?? ''" :description="current?.description || '沒有說明'" @update:model-value="(v) => !v && (selected = null)">
     <div v-if="current" class="grid gap-6">
       <div class="flex flex-wrap gap-2">
-        <template v-if="current.source !== 'local'">
+        <Button v-if="current.orphan" size="sm" :prefix-icon="Link2" :disabled="!!busy" @click="openReattach">接回來源</Button>
+        <template v-if="current.source !== 'local' && !isZipSource(current)">
           <Button size="sm" :variant="current.update_to ? 'solid' : 'outline'" :prefix-icon="RefreshCw" :disabled="!!busy"
             @click="updateOne(current.name)">{{ current.update_to ? "更新到新版" : "更新" }}</Button>
           <Button size="sm" variant="outline" color="neutral" :prefix-icon="Pin" :disabled="!!busy"
@@ -330,6 +454,7 @@ defineExpose({ openInstall, newSkill, select });
       <dl class="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
         <dt class="text-balsa-muted-foreground">來源</dt>
         <dd v-if="current.orphan">來源不明<span class="quiet mt-1 block text-xs">hub 裡有這個 skill，但沒有記錄它從哪裡來，多半是舊版 lss 安裝一整包時中途失敗留下的。從原來的地方重新安裝一次，就會接回來源，之後也能更新。</span></dd>
+        <dd v-else-if="isZipSource(current)">zip 檔 <span class="font-mono">{{ repoOf(current) }}</span><span class="quiet mt-1 block text-xs">要更新的話，再安裝一次新版的 zip。</span></dd>
         <dd v-else class="break-all font-mono">{{ current.source === "local" ? "自己寫的" : repoOf(current) + (current.path ? "/" + current.path : "") }}{{ current.ref ? "@" + current.ref : "" }}</dd>
         <template v-if="current.commit"><dt class="text-balsa-muted-foreground">版本</dt><dd class="font-mono">{{ short(current.commit) }}<template v-if="current.update_to"> → 新版 {{ short(current.update_to) }}</template></dd></template>
         <template v-if="current.updated_at"><dt class="text-balsa-muted-foreground">更新於</dt><dd>{{ when(current.updated_at) }}</dd></template>

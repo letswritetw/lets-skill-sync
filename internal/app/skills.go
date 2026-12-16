@@ -60,6 +60,9 @@ func (a *App) cmdInstall(args []string) error {
 	}
 	a.printf(" ...\n")
 	f, err := source.Fetch(src)
+	if err != nil && src.Zip {
+		return zh(err, "打不開 %s：請確認檔案還在，而且是 zip 壓縮檔。", filepath.Base(src.ID))
+	}
 	if err != nil {
 		return zh(err, "下載不了 %s。請確認網址或 owner/repo 拼對；私有 repo 要先讓 git 能登入 GitHub（gh auth login）。", src.ID)
 	}
@@ -115,9 +118,9 @@ func (a *App) cmdInstall(args []string) error {
 	var failed []failure
 	var lastErr error
 	for _, fd := range chosen {
-		if err := a.admit(c, fd, src.ID, *force, *allowRisky); err != nil {
+		if err := a.admit(c, fd, src.Recorded(), *force, *allowRisky); err != nil {
 			a.printf("  failed   %s: %s\n", fd.Name, firstLine(err.Error()))
-			failed = append(failed, failure{Skill: fd.Name, Why: firstLine(err.Error()), Zh: chinese(err)})
+			failed = append(failed, failureOf(fd.Name, err))
 			lastErr = err
 			continue
 		}
@@ -134,7 +137,7 @@ func (a *App) cmdInstall(args []string) error {
 			Targets:     splitList(*targets),
 		}
 		if src.Local {
-			info.Source = "local"
+			info.Source = src.Recorded() // "local" or "zip:<file>"
 			info.Path = ""
 		}
 		c.man.Skills[fd.Name] = info
@@ -260,6 +263,10 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 			continue
 		}
 		if info.Source == "local" {
+			continue
+		}
+		if strings.HasPrefix(info.Source, "zip:") {
+			a.printf("  zip      %s (install a newer zip to update it)\n", name)
 			continue
 		}
 		if info.Pinned {

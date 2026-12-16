@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"mime"
 	"net"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/letswritetw/lets-skill-sync/internal/audit"
 	"github.com/letswritetw/lets-skill-sync/internal/gitx"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
+	"github.com/letswritetw/lets-skill-sync/internal/paths"
 	"github.com/letswritetw/lets-skill-sync/internal/schedule"
 	"github.com/letswritetw/lets-skill-sync/internal/skill"
 	"github.com/letswritetw/lets-skill-sync/internal/target"
@@ -44,7 +46,7 @@ var uiCommands = map[string]bool{
 	"push": true, "pull": true, "targets": true, "exclude": true, "include": true,
 	"pin": true, "unpin": true, "new": true, "import": true, "audit": true,
 	"doctor": true, "status": true, "config": true, "schedule": true, "list": true,
-	"self-update": true,
+	"self-update": true, "reattach": true,
 }
 
 func (a *App) cmdUI(args []string) error {
@@ -61,6 +63,7 @@ func (a *App) cmdUI(args []string) error {
 	tok := make([]byte, 16)
 	rand.Read(tok)
 	srv := &uiServer{token: hex.EncodeToString(tok), addr: ln.Addr().String()}
+	clearUploads() // zips left from an earlier session
 	url := "http://" + srv.addr + "/#" + srv.token
 	a.printf("lss interface: %s\n(Ctrl+C to stop)\n", url)
 	if !*noOpen {
@@ -176,6 +179,25 @@ func (s *uiServer) handler() http.Handler {
 		}
 		writeJSON(w, res)
 	}))
+	// a zip chosen in the browser: the page cannot give its path, so it sends
+	// the bytes and installs from the copy kept here
+	mux.HandleFunc("/api/upload", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		name := filepath.Base(strings.ReplaceAll(r.URL.Query().Get("name"), "\\", "/"))
+		if !strings.EqualFold(filepath.Ext(name), ".zip") || strings.ContainsAny(name, ":*?\"<>|") || strings.HasPrefix(name, ".") {
+			http.Error(w, "only .zip files", 400)
+			return
+		}
+		p, err := saveUpload(name, http.MaxBytesReader(w, r.Body, maxUpload))
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeJSON(w, map[string]string{"path": p})
+	}))
 	// which step the running command is on; read while /api/run waits
 	mux.HandleFunc("/api/progress", s.guard(func(w http.ResponseWriter, r *http.Request) {
 		s.stepMu.Lock()
@@ -184,6 +206,49 @@ func (s *uiServer) handler() http.Handler {
 		writeJSON(w, map[string]string{"step": st})
 	}))
 	return mux
+}
+
+const maxUpload = 100 << 20
+
+func uploadDir() (string, error) {
+	h, err := paths.Home()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(h, "uploads"), nil
+}
+
+func clearUploads() {
+	if d, err := uploadDir(); err == nil {
+		os.RemoveAll(d)
+	}
+}
+
+// saveUpload keeps one uploaded zip at a time, under its own name so the
+// source reads "zip:<name>".
+func saveUpload(name string, body io.Reader) (string, error) {
+	d, err := uploadDir()
+	if err != nil {
+		return "", err
+	}
+	os.RemoveAll(d)
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		return "", err
+	}
+	p := filepath.Join(d, name)
+	f, err := os.Create(p)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(f, body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(p)
+		return "", fmt.Errorf("the zip did not arrive whole (the limit is %d MB): %w", maxUpload>>20, err)
+	}
+	return p, nil
 }
 
 func (s *uiServer) setStep(st string) {

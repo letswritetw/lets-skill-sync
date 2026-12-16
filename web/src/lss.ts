@@ -87,6 +87,7 @@ export const short = (c?: string) => (c ? c.slice(0, 7) : "");
 export const repoOf = (s: Skill) => {
   if (s.orphan) return "來源不明";
   if (s.source === "local") return "自己寫的";
+  if (s.source.startsWith("zip:")) return s.source.slice(4);
   if (/^file:/.test(s.source)) return s.source.replace(/\/+$/, "").split("/").pop()!;
   return s.source.replace(/^(https?:\/\/)?github\.com\//, "").replace(/\.git$/, "");
 };
@@ -147,7 +148,8 @@ export interface Report {
   installed?: string[];
   updated?: string[];
   removed?: string[];
-  failed?: { skill: string; why: string; zh?: string }[];
+  reattached?: string[];
+  failed?: { skill: string; why: string; zh?: string; risky?: Finding[] }[];
   synced: boolean;
   no_agents?: boolean;
   latest?: { version: string; newer: boolean };
@@ -238,11 +240,12 @@ export async function run(args: string[], label: string, done?: string): Promise
 // lss reports while it runs, then what changed and where it arrived.
 
 export type Step = "fetch" | "scan" | "hub" | "deploy";
-export type WorkKind = "install" | "update" | "remove";
+export type WorkKind = "install" | "update" | "remove" | "reattach";
 export const STEPS: Record<WorkKind, { step: Step; label: string }[]> = {
   install: [{ step: "fetch", label: "下載" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
   update: [{ step: "fetch", label: "下載新版" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
   remove: [{ step: "hub", label: "從 hub 移除" }, { step: "deploy", label: "從 agents 移除" }],
+  reattach: [{ step: "fetch", label: "找來源" }, { step: "scan", label: "比對與掃描" }, { step: "hub", label: "記下來源" }, { step: "deploy", label: "放進 agents" }],
 };
 export const work = reactive({
   open: false,
@@ -252,6 +255,8 @@ export const work = reactive({
   step: "" as Step | "",
   elapsed: 0,
   slow: false, // the source is on the network
+  zip: false, // installing from a zip: the first step unpacks it
+  args: [] as string[], // the command, to run again with --allow-risky
   outcome: null as Outcome | null,
   pushing: false,
   pushed: "" as "" | "ok" | "failed",
@@ -260,9 +265,9 @@ export const work = reactive({
 // skills that just arrived or changed: the Skills page marks their rows
 export const fresh = ref<string[]>([]);
 
-export async function doWork(kind: WorkKind, args: string[], subject: string, opts: { slow?: boolean; again?: () => void } = {}): Promise<Outcome | null> {
+export async function doWork(kind: WorkKind, args: string[], subject: string, opts: { slow?: boolean; zip?: boolean; again?: () => void } = {}): Promise<Outcome | null> {
   if (busy.value) return null;
-  Object.assign(work, { open: true, kind, subject, phase: "working", step: "", elapsed: 0, slow: !!opts.slow, outcome: null, pushing: false, pushed: "", again: opts.again ?? null });
+  Object.assign(work, { open: true, kind, subject, phase: "working", step: "", elapsed: 0, slow: !!opts.slow, zip: !!opts.zip, args, outcome: null, pushing: false, pushed: "", again: opts.again ?? null });
   const tick = window.setInterval(() => work.elapsed++, 1000);
   let polling = true;
   (async () => {
@@ -276,7 +281,7 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
       await new Promise((ok) => setTimeout(ok, 250));
     }
   })();
-  const verb = { install: "安裝", update: "更新", remove: "移除" }[kind];
+  const verb = { install: "安裝", update: "更新", remove: "移除", reattach: "接回來源" }[kind];
   const o = await exec(args, verb + " " + subject);
   polling = false;
   clearInterval(tick);
@@ -286,7 +291,7 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
     return o;
   }
   work.outcome = o;
-  const names = o.report?.installed ?? o.report?.updated ?? [];
+  const names = o.report?.installed ?? o.report?.updated ?? o.report?.reattached ?? [];
   // some skills of a pack went in, some did not
   work.phase = o.ok ? "done" : names.length ? "partial" : "failed";
   if (work.phase !== "failed" && kind !== "remove") fresh.value = names;
@@ -298,6 +303,32 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
   }
   return o;
 }
+
+// installAnyway runs the last install again for skills the audit held
+// back, once the user has read what it found.
+export function installAnyway(names: string[]) {
+  const { kind, args, subject, again } = work;
+  if (kind === "reattach") return doWork(kind, [...args, "--allow-risky"], subject, { again: again ?? undefined });
+  const base: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--skill") i++;
+    else if (args[i] !== "--all") base.push(args[i]!);
+  }
+  return doWork("install", [...base, "--skill", names.join(","), "--allow-risky"], names.join("、"), { zip: work.zip, again: again ?? undefined });
+}
+
+// uploadZip hands a zip chosen in the browser to lss, which keeps a copy
+// to install from (the page cannot know where the file is).
+export async function uploadZip(file: File): Promise<string> {
+  const res = await fetch("/api/upload?name=" + encodeURIComponent(file.name), {
+    method: "POST",
+    headers: { "X-LSS-Token": TOKEN, "Content-Type": "application/zip" },
+    body: file,
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return ((await res.json()) as { path: string }).path;
+}
+export const isZipSource = (s: Skill) => s.source.startsWith("zip:");
 
 // pushNow shares what was just done with the other devices from the dialog.
 export async function pushNow() {
@@ -330,7 +361,7 @@ export function ask(title: string, text: string, ok: string, value: string | nul
 // check is older than six hours; it never blocks other commands.
 export async function checkUpdates(force = false) {
   const st = state.value;
-  if (!st?.initialized || checking.value || !st.skills.some((s) => s.source !== "local" && !s.pinned)) return;
+  if (!st?.initialized || checking.value || !st.skills.some((s) => s.source !== "local" && !isZipSource(s) && !s.pinned)) return;
   const age = st.updates_checked ? Date.now() - new Date(st.updates_checked).getTime() : Infinity;
   if (!force && age < 6 * 3600e3) return;
   checking.value = true;

@@ -782,3 +782,93 @@ dialog[data-balsa="command-menu"] > div {
 }
 .skill-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
 .skill-line .fresh-tag { margin-left: 0; vertical-align: 0; }
+
+/* Dialog bodies scroll up and down only. Balsa sets overflow-y: auto, which
+   turns overflow-x to auto as well; with Windows display scaling a fraction
+   of a pixel was enough to show a horizontal scrollbar. */
+[data-balsa="modal-panel"] .overflow-y-auto {
+  overflow-x: hidden;
+  /* room for focus rings, which hidden would otherwise cut */
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+.work, .work > * { min-width: 0; }
+.work-landed li { max-width: 100%; overflow-wrap: anywhere; }
+.work-risky { margin-top: 6px; }
+.work-risky summary { cursor: pointer; color: var(--lss-line); font-size: 0.8rem; width: fit-content; }
+.work-risky ol { display: grid; gap: 6px; margin-top: 8px; }
+.work-risky li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--balsa-color-muted); }
+.work-risky code { font-size: 0.72rem; color: var(--balsa-color-muted-foreground); }
+.work-risky li span { color: var(--balsa-color-foreground) !important; font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 0.78rem; overflow-wrap: anywhere; }
+.work-anyway {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--balsa-color-warning) 45%, transparent);
+  background: color-mix(in oklab, var(--balsa-color-warning) 9%, transparent);
+  font-size: 0.85rem;
+}
+.work-anyway > span:first-child { flex: 1 1 16em; }
+
+/* install from: a two-way switch */
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--balsa-color-muted);
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 0.88rem;
+  font-weight: 550;
+  color: var(--balsa-color-muted-foreground);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.seg button svg { width: 16px; height: 16px; }
+.seg button[aria-selected="true"] {
+  background: var(--balsa-color-surface, var(--balsa-color-background));
+  color: var(--balsa-color-foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--balsa-color-border);
+}
+.seg button:focus-visible { outline: 2px solid var(--lss-line); outline-offset: 1px; }
+
+/* where a zip goes */
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 26px 16px;
+  border: 1.5px dashed var(--balsa-color-border-strong);
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.drop:hover, .drop[data-over] { border-color: var(--lss-line); background: var(--lss-wash); }
+.drop[data-has] { border-style: solid; border-color: var(--lss-line); }
+.drop:focus-within { outline: 2px solid var(--lss-line); outline-offset: 2px; }
+.drop-icon { width: 28px; height: 28px; margin-bottom: 4px; color: var(--lss-line); }
+.drop-name { font-family: var(--lss-display); font-weight: 650; overflow-wrap: anywhere; }
+.drop-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px dashed var(--balsa-color-border-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drop-mini svg { width: 15px; height: 15px; color: var(--lss-line); }
+.drop-mini:focus-within { outline: 2px solid var(--lss-line); outline-offset: 2px; }
