@@ -1,29 +1,37 @@
-/* lss palette: cool paper and navy ink; #167FFF and #42A6F7 for what moves.
- * Follows the system light/dark setting. Activate with data-palette="lss". */
+/* lss palette: cool paper with navy ink, or black; #167FFF and #42A6F7 for
+ * what moves. Follows the system unless data-mode picks light or dark
+ * (Settings > 外觀). Activate with data-palette="lss". */
 [data-palette="lss"] {
   color-scheme: light dark;
 
-  --balsa-color-background: light-dark(#f3f6fa, #070e24);
-  --balsa-color-foreground: light-dark(#0a1a3f, #e6ebfa);
-  --balsa-color-surface: light-dark(#ffffff, #0d1735);
-  --balsa-color-surface-elevated: light-dark(#ffffff, #121e42);
-  --balsa-color-muted: light-dark(#e4e9f4, #18244b);
-  --balsa-color-muted-foreground: light-dark(#55627f, #9aa6c6);
+  --balsa-color-background: light-dark(#f3f6fa, #000000);
+  --balsa-color-foreground: light-dark(#0a1a3f, #f2f4f7);
+  --balsa-color-surface: light-dark(#ffffff, #0c0c0e);
+  --balsa-color-surface-elevated: light-dark(#ffffff, #151518);
+  --balsa-color-muted: light-dark(#e4e9f4, #1c1c20);
+  --balsa-color-muted-foreground: light-dark(#55627f, #9b9ea8);
   --balsa-color-primary: light-dark(#0b6fe8, #42a6f7); /* #167fff darkened so white text reads at 4.7:1 */
-  --balsa-color-primary-foreground: light-dark(#ffffff, #04142e);
-  --balsa-color-secondary: light-dark(#55627f, #9aa6c6);
+  --balsa-color-primary-foreground: light-dark(#ffffff, #000000);
+  --balsa-color-secondary: light-dark(#55627f, #9b9ea8);
   --balsa-color-accent: light-dark(#42a6f7, #167fff);
-  --balsa-color-border: light-dark(#dbe1ee, #1f2c55);
-  --balsa-color-border-strong: light-dark(#b9c3da, #34437a);
+  --balsa-color-border: light-dark(#dbe1ee, #222226);
+  --balsa-color-border-strong: light-dark(#b9c3da, #3a3a41);
   --balsa-color-info: light-dark(#167fff, #42a6f7);
   --balsa-color-success: light-dark(#13795b, #6fd9b0);
   --balsa-color-warning: light-dark(#9a5b00, #ffc670);
   --balsa-color-destructive: light-dark(#c2283c, #ff8f9c);
-  --balsa-color-selected: light-dark(#e3f1ff, #0f2a55);
+  --balsa-color-selected: light-dark(#e3f1ff, #0b1f38);
   --balsa-color-selected-foreground: light-dark(#0b63d1, #8cc8fb);
 
   /* the route: lines that carry skills between places */
   --lss-line: light-dark(#167fff, #42a6f7);
-  --lss-line-quiet: light-dark(#c4dcf5, #1d3a66);
-  --lss-wash: light-dark(#e3f1ff, #0f2a55);
+  --lss-line-quiet: light-dark(#c4dcf5, #1e3248);
+  --lss-wash: light-dark(#e3f1ff, #0b1f38);
+}
+
+[data-palette="lss"][data-mode="light"] {
+  color-scheme: light;
+}
+[data-palette="lss"][data-mode="dark"] {
+  color-scheme: dark;
 }

@@ -109,7 +109,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
       <Sidebar id="nav" v-model="page" label="Let's Skills Sync" :groups="nav" variant="surface" collapsible="rail"
         rounded="none" mobile-breakpoint-label="選單" class="border-0 lg:sticky lg:top-0 lg:h-screen lg:border-r">
         <template #header="{ collapsed }">
-          <Logo :mark="collapsed" class="side-logo" />
+          <Logo :mark-only="collapsed" :size="30" class="side-logo" />
         </template>
         <template #footer="{ collapsed }">
           <Button v-if="!collapsed" variant="outline" color="neutral" size="sm" :prefix-icon="Search" class="w-full" @click="palette = true">

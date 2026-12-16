@@ -52,7 +52,7 @@ body {
 .page-lede {
   margin-top: 10px;
   text-wrap: pretty;
-  max-width: 42em;
+  max-width: 48em;
   color: var(--balsa-color-muted-foreground);
 }
 .section-title {
@@ -370,23 +370,27 @@ body {
 
 /* ---- shell ---- */
 
-.side-logo,
-.side-logo img {
-  display: block;
-  width: 164px;
-  height: auto;
+/* the lockup: the wordmark image is 187 units tall with caps 141 units,
+ * starting 8 units down, so its caps sit 0.42 of the way down the image */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo) * 0.34);
 }
-img.side-logo {
-  width: 28px;
+.logo-mark {
+  height: var(--logo);
+  width: auto;
 }
-.setup-logo,
-.setup-logo img {
-  display: block;
-  width: min(340px, 80vw);
-  height: auto;
+.logo-word {
+  height: calc(var(--logo) * 0.57);
+  width: auto;
+  translate: 0 calc(var(--logo) * 0.57 * 0.08);
+}
+.side-logo {
+  padding-left: 2px;
 }
 .setup-logo {
-  margin: 0 0 36px -10px;
+  margin-bottom: 40px;
 }
 
 .reach-table .skill-name {

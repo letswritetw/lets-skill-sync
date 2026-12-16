@@ -4,10 +4,15 @@ import { Eye, HeartPulse, ShieldCheck } from "@lucide/vue";
 import Switch from "@/components/ui/Switch.vue";
 import Select from "@/components/ui/Select.vue";
 import Button from "@/components/ui/Button.vue";
-import { OS, busy, run, state } from "@/lss";
+import { OS, appearance, applyAppearance, busy, run, state, type Appearance } from "@/lss";
 
 const st = computed(() => state.value!);
 const every = ref("30m");
+const looks = [
+  { value: "system", label: "跟系統一樣" },
+  { value: "light", label: "亮色" },
+  { value: "dark", label: "深色" },
+];
 const pulls = [
   { value: "15m", label: "每 15 分鐘" },
   { value: "30m", label: "每 30 分鐘" },
@@ -50,6 +55,20 @@ function autoUpdateEvery(v: string) {
         <p class="page-lede">三個自動化都打開，任何一台電腦的變更和 skills 的新版，其他電腦會在下一次背景拉取時跟上。</p>
       </div>
     </header>
+
+    <h2 class="section-title mb-1">外觀</h2>
+    <div class="mb-14">
+      <div class="setting">
+        <div>
+          <p class="font-semibold">亮色或深色</p>
+          <p class="quiet text-sm">「跟系統一樣」會隨 macOS／Windows 的深色模式自動切換。只存在這台電腦的瀏覽器。</p>
+        </div>
+        <span class="label-sr block w-44">
+          <Select id="appearance" label="外觀" :options="looks" :model-value="appearance" size="sm"
+            @update:model-value="(v) => applyAppearance(String(v) as Appearance)" />
+        </span>
+      </div>
+    </div>
 
     <h2 class="section-title mb-1">自動同步</h2>
     <div class="mb-14">

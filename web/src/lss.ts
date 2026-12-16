@@ -99,6 +99,21 @@ export const agentShort = (t: Target) => SHORT[t.name] ?? t.label;
 // reaches says whether this device puts the skill into the agent's folder.
 export const reaches = (s: Skill, t: Target) => !s.excluded && (!s.targets?.length || s.targets.includes(t.name));
 
+// ---- appearance: follow the system, or keep light or dark ----
+export type Appearance = "system" | "light" | "dark";
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+export const appearance = ref<Appearance>((localStorage.getItem("lss-appearance") as Appearance) || "system");
+export const scheme = ref<"light" | "dark">("light");
+export function applyAppearance(a: Appearance = appearance.value) {
+  appearance.value = a;
+  localStorage.setItem("lss-appearance", a);
+  scheme.value = a === "system" ? (darkQuery.matches ? "dark" : "light") : a;
+  document.documentElement.dataset.mode = a;
+  document.documentElement.dataset.scheme = scheme.value;
+}
+darkQuery.addEventListener("change", () => applyAppearance());
+applyAppearance();
+
 export const state = ref<State | null>(null);
 export const offline = ref("");
 export const busy = ref<string | null>(null); // label of the running command
