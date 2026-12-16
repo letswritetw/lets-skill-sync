@@ -23,14 +23,19 @@ import (
 
 const releaseRepo = "letswritetw/lets-skill-sync"
 
-// selfPath is the running binary; tests point it elsewhere.
-var selfPath = func() (string, error) {
+// selfPath is where the program file lives; tests point it elsewhere. It is
+// looked up once at start: after a self-update renames the running file to
+// lss.old, the system reports that name (Linux: the deleted lss.old), but the
+// new version is at the original path, and that is what a restart must run.
+var selfPath = func() (string, error) { return startPath, startPathErr }
+
+var startPath, startPathErr = func() (string, error) {
 	p, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
 	return filepath.EvalSymlinks(p)
-}
+}()
 
 // latestInfo is what self-update --check found, for the interface.
 type latestInfo struct {
