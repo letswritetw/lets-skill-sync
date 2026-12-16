@@ -129,7 +129,7 @@ func TestUIGuardsAndRuns(t *testing.T) {
 	if w := do("GET", "/api/state", "", ""); w.Code != 403 {
 		t.Fatalf("no token: %d", w.Code)
 	}
-	if w := do("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "lets-skill-sync") {
+	if w := do("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Let's Skills Sync") {
 		t.Fatalf("index: %d", w.Code)
 	}
 	// the page loads its built script, which the asset route serves
