@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronRight, CircleQuestionMark, Download, FileArchive, FolderGit2, Link, Package, Upload, Link2, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
+import { ChevronRight, Trash2, CircleQuestionMark, Download, FileArchive, FolderGit2, Link, Package, Upload, Link2, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Table from "@/components/ui/Table.vue";
@@ -221,14 +221,22 @@ async function adopt() {
   );
   if (ok !== null) run(["import"], "收進電腦裡現有的 skills", "已收進電腦裡現有的 skills");
 }
-// the drawer closes first, so the question is not hidden behind it; a
-// cancel brings the drawer back
-async function remove(name: string) {
+// Removing deletes from the hub, so every device loses the skill: the
+// question says so, and points at "這台不用" for this computer alone. The
+// drawer closes first so the question is not hidden behind it; a cancel
+// brings it back.
+async function remove(names: string[], group?: string) {
+  const back = selected.value;
   selected.value = null;
   await nextTick();
-  const ok = await ask(`移除 ${name}？`, "每台連到同一個 GitHub repo 的電腦都會一起移除。", "移除");
-  if (ok === null) selected.value = name;
-  else doWork("remove", ["remove", name], name);
+  const one = names.length === 1;
+  const ok = await ask(
+    one ? `移除 ${names[0]}？` : `移除 ${group ?? ""} 的 ${names.length} 個 skill？`,
+    (one ? "" : `包括 ${names.join("、")}。`) + "會從 hub 刪掉，每台連到同一個 GitHub repo 的電腦都會一起移除。只是這台電腦不想用的話，打開 skill 改按「這台不用」就好。",
+    one ? "移除" : `移除 ${names.length} 個`,
+  );
+  if (ok === null) selected.value = back;
+  else doWork("remove", ["remove", ...names], one ? names[0]! : `${group ?? ""} 的 ${names.length} 個 skill`);
 }
 function select(name: string) {
   selected.value = name;
@@ -287,7 +295,7 @@ defineExpose({ openInstall, newSkill, select });
       <template #actions><Button size="sm" variant="outline" :prefix-icon="Link2" :disabled="!!busy" @click="openReattach">接回來源</Button></template>
     </Alert>
     <Table caption="Skills 與這台電腦的 agents：實心點代表已放進那個 agent" class="reach-table" variant="surface"
-      :column-count="agents.length + 2" :empty="!groups.length"
+      :column-count="agents.length + 3" :empty="!groups.length"
       :empty-text="skills.length ? `沒有符合「${filter}」的 skill，換個關鍵字，或按 Esc 清除篩選。` : '還沒有任何 skill。按「安裝 skill」，貼上 anthropics/skills/skills/pdf 試試看。'">
       <template #header>
         <thead>
@@ -295,6 +303,7 @@ defineExpose({ openInstall, newSkill, select });
             <th scope="col">Skill</th>
             <th v-for="t in agents" :key="t.name" scope="col" class="agent" :title="t.label">{{ agentShort(t) }}</th>
             <th scope="col" class="status w-40">狀態</th>
+            <th scope="col" class="act"><span class="sr-only">移除</span></th>
           </tr>
         </thead>
       </template>
@@ -306,6 +315,9 @@ defineExpose({ openInstall, newSkill, select });
             </button>
             <span v-else class="group-title" :data-kind="sourceOf(items).kind"><span class="group-chevron-space" aria-hidden="true" /><component :is="sourceOf(items).icon" class="group-icon" aria-hidden="true" /><span class="group-owner">{{ sourceOf(items).owner }}</span>{{ sourceOf(items).name }}<span class="group-count">{{ items.length }}</span></span>
           </th>
+          <td class="act">
+            <button type="button" class="row-remove" :aria-label="`移除 ${sourceOf(items).name} 的 ${items.length} 個 skill`" :title="`移除整組（${items.length} 個）`" :disabled="!!busy" @click.stop="remove(items.map((s) => s.name), sourceOf(items).name)"><Trash2 /></button>
+          </td>
         </tr>
         <tr v-else class="reach-group reach-folded" data-row @click="toggle(repo, items)">
           <th scope="rowgroup">
@@ -330,6 +342,9 @@ defineExpose({ openInstall, newSkill, select });
               <Badge v-else-if="sum(items).medium" color="warning" variant="soft" size="sm">{{ sum(items).medium }} 項要留意</Badge>
               <Badge v-if="sum(items).excluded" color="secondary" variant="outline" size="sm">{{ sum(items).excluded }} 個這台不用</Badge>
             </span>
+          </td>
+          <td class="act">
+            <button type="button" class="row-remove" :aria-label="`移除 ${sourceOf(items).name} 的 ${items.length} 個 skill`" :title="`移除整組（${items.length} 個）`" :disabled="!!busy" @click.stop="remove(items.map((s) => s.name), sourceOf(items).name)"><Trash2 /></button>
           </td>
         </tr>
         <tr v-for="(s, i) in isOpen(repo, items) ? items : []" :key="s.name" class="reach-member" :data-last="i === items.length - 1 || undefined" data-row :data-skill="s.name" :data-fresh="marked.includes(s.name) || undefined" :aria-selected="selected === s.name" @click="select(s.name)">
@@ -357,6 +372,9 @@ defineExpose({ openInstall, newSkill, select });
               <Badge v-if="s.pinned" color="secondary" variant="outline" size="sm">固定版本</Badge>
               <Badge v-if="s.excluded" color="secondary" variant="outline" size="sm">這台不用</Badge>
             </span>
+          </td>
+          <td class="act">
+            <button type="button" class="row-remove" :aria-label="`移除 ${s.name}`" title="移除" :disabled="!!busy" @click.stop="remove([s.name])"><Trash2 /></button>
           </td>
         </tr>
       </tbody>
@@ -448,7 +466,7 @@ defineExpose({ openInstall, newSkill, select });
         </template>
         <Button size="sm" variant="outline" color="neutral" :disabled="!!busy"
           @click="run([current.excluded ? 'include' : 'exclude', current.name], current.excluded ? '在這台使用' : '這台不用', current.excluded ? '這台電腦會使用 ' + current.name : '這台電腦不再使用 ' + current.name)">{{ current.excluded ? "在這台使用" : "這台不用" }}</Button>
-        <Button size="sm" variant="outline" color="destructive" :disabled="!!busy" @click="remove(current.name)">移除</Button>
+        <Button size="sm" variant="outline" color="destructive" :disabled="!!busy" @click="remove([current.name])">移除</Button>
       </div>
 
       <dl class="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">

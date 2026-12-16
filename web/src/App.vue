@@ -162,7 +162,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
       </form>
       <template #footer>
         <Button variant="outline" color="neutral" @click="answer(false)">取消</Button>
-        <Button :color="prompt.ok === '移除' || prompt.ok === '收進來' ? 'destructive' : 'primary'" @click="answer(true)">{{ prompt.ok }}</Button>
+        <Button :color="prompt.ok.startsWith('移除') || prompt.ok === '收進來' ? 'destructive' : 'primary'" @click="answer(true)">{{ prompt.ok }}</Button>
       </template>
     </Modal>
 

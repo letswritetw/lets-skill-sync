@@ -872,3 +872,25 @@ dialog[data-balsa="command-menu"] > div {
 }
 .drop-mini svg { width: 15px; height: 15px; color: var(--lss-line); }
 .drop-mini:focus-within { outline: 2px solid var(--lss-line); outline-offset: 2px; }
+
+/* remove, at the end of each row and each source */
+.reach-table th.act,
+.reach-table td.act { width: 3rem; padding-inline: 4px !important; text-align: center; }
+.row-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--balsa-color-muted-foreground);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+.row-remove svg { width: 16px; height: 16px; }
+tr:hover .row-remove,
+.row-remove:focus-visible { opacity: 1; }
+.row-remove:hover { background: color-mix(in oklab, var(--balsa-color-destructive) 12%, transparent); color: var(--balsa-color-destructive); }
+.row-remove:focus-visible { outline: 2px solid var(--balsa-color-destructive); outline-offset: 1px; }
+.row-remove:disabled { opacity: 0.2; cursor: default; }
+@media (hover: none) { .row-remove { opacity: 0.8; } }
