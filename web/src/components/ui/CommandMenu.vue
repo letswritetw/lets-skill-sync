@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useAttrs } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch } from "vue";
 import type { LayerVariant } from "./anchored-layer";
 import { mergeClasses } from "./classes";
 import type { CommandGroup, CommandItem } from "./command";
@@ -53,6 +53,15 @@ const emit = defineEmits<{
 }>();
 const model = defineModel<boolean>({ default: false });
 const query = defineModel<string>("query", { default: "" });
+
+// The dialog focuses itself when it opens; the search field is what people
+// type into, so move focus there once the dialog has done that.
+watch(model, async (open) => {
+  if (!open || props.mode !== "dialog") return;
+  await nextTick();
+  await nextTick();
+  requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-controls="${props.id}-commands-listbox"]`)?.focus());
+});
 const attrs = useAttrs();
 const root = ref<HTMLElement | null>(null);
 

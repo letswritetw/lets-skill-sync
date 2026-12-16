@@ -30,6 +30,7 @@ import SettingsPage from "@/pages/SettingsPage.vue";
 
 const page = ref("skills");
 const palette = ref(false);
+const year = new Date().getFullYear();
 const skills = ref<InstanceType<typeof SkillsPage>>();
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -120,7 +121,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
           <Button v-if="!collapsed" variant="outline" color="neutral" size="sm" :prefix-icon="Search" class="w-full" @click="palette = true">
             找 skill 或指令 <Kbd :keys="isMac ? ['⌘', 'K'] : ['Ctrl', 'K']" size="sm" />
           </Button>
-          <p v-if="!collapsed" class="mt-2 px-2 text-xs text-balsa-muted-foreground">lss {{ state.version }}</p>
+          <p v-if="!collapsed" class="mt-2 px-2 text-xs text-balsa-muted-foreground">lss {{ state.version }} · © {{ year }} Let's Write</p>
         </template>
       </Sidebar>
 
