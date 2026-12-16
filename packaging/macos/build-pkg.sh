@@ -4,6 +4,8 @@
 # Installs a universal binary to /usr/local/bin/lss (already on PATH) and
 # "Let's Skills Sync.app" in /Applications, which opens the interface in the
 # browser without a Terminal window (lss ui --background).
+# With LSS_SIGN_APP and LSS_SIGN_INSTALLER set (see signing.sh), the programs
+# and the package are signed with those Developer ID identities.
 set -eu
 VERSION="${1#v}"; ARM="$2"; AMD="$3"; OUT="$4"
 case "$VERSION" in [0-9]*) ;; *) VERSION="0.0.0" ;; esac
@@ -14,17 +16,16 @@ root="$work/root"
 mkdir -p "$root/usr/local/bin"
 lipo -create -output "$root/usr/local/bin/lss" "$ARM" "$AMD"
 chmod 755 "$root/usr/local/bin/lss"
+sign() { [ -z "${LSS_SIGN_APP:-}" ] || "$here/signing.sh" sign "$@"; }
+sign "$root/usr/local/bin/lss"
 
 app="$root/Applications/Let's Skills Sync.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
-cat > "$app/MacOS/launcher" <<'SH'
-#!/bin/sh
-# Opens the running interface, or starts one in the background.
-exec /usr/local/bin/lss ui --background
-SH
-chmod 755 "$app/MacOS/launcher"
+cc -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -o "$app/MacOS/launcher" "$here/launcher.c"
 cp "$here/../icons/lss.icns" "$app/Resources/AppIcon.icns"
 sed "s/@VERSION@/$VERSION/g" "$here/Info.plist" > "$app/Info.plist"
+sign "$app/MacOS/launcher"
+sign "$root/Applications/Let's Skills Sync.app"
 
 # Keep the app where we put it even if another copy exists elsewhere.
 pkgbuild --analyze --root "$root" "$work/components.plist"
@@ -51,6 +52,8 @@ cp "$here/../../LICENSE" "$work/res/LICENSE.txt"
 cp "$here/../icons/pkg-background.png" "$work/res/background.png"
 sed "s/@VERSION@/$VERSION/g" "$here/distribution.xml" > "$work/distribution.xml"
 mkdir -p "$(dirname "$OUT")"
+set --
+[ -z "${LSS_SIGN_INSTALLER:-}" ] || set -- --sign "$LSS_SIGN_INSTALLER" --timestamp
 productbuild --distribution "$work/distribution.xml" --resources "$work/res" \
-  --package-path "$work" "$OUT"
+  --package-path "$work" "$@" "$OUT"
 echo "built $OUT"

@@ -49,15 +49,42 @@ jobs:
     needs: build
     if: needs.build.outputs.skip == 'false'
     runs-on: macos-latest
+    # With the Developer ID secrets set, the programs and the installer are
+    # signed and notarized by Apple; without them they are built unsigned.
+    env:
+      MACOS_CERTS_P12: ${{ secrets.MACOS_CERTS_P12 }}
+      MACOS_CERTS_PASSWORD: ${{ secrets.MACOS_CERTS_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist
-      - run: |
+      - name: signing identities
+        if: env.MACOS_CERTS_P12 != ''
+        run: packaging/macos/signing.sh setup
+      - name: sign and notarize the macOS programs
+        if: env.MACOS_CERTS_P12 != ''
+        run: |
+          mkdir -p out
           for a in arm64 amd64; do mkdir -p "x/$a" && tar -xzf "dist/lss_darwin_$a.tar.gz" -C "x/$a"; done
+          packaging/macos/signing.sh sign x/arm64/lss x/amd64/lss
+          (cd x && zip -q ../programs.zip arm64/lss amd64/lss)
+          packaging/macos/signing.sh notarize programs.zip
+          for a in arm64 amd64; do tar -C "x/$a" -czf "out/lss_darwin_$a.tar.gz" lss README.md; done
+      - name: installer
+        run: |
+          for a in arm64 amd64; do [ -d "x/$a" ] || { mkdir -p "x/$a" && tar -xzf "dist/lss_darwin_$a.tar.gz" -C "x/$a"; }; done
           mkdir -p out && packaging/macos/build-pkg.sh "${{ needs.build.outputs.version }}" x/arm64/lss x/amd64/lss out/lss-macos.pkg
+      - name: notarize the installer
+        if: env.MACOS_CERTS_P12 != ''
+        run: |
+          packaging/macos/signing.sh notarize out/lss-macos.pkg
+          pkgutil --check-signature out/lss-macos.pkg
+          spctl --assess --type install --verbose=4 out/lss-macos.pkg
       - uses: actions/upload-artifact@v4
         with:
           name: pkg
@@ -95,6 +122,12 @@ jobs:
         with:
           path: assets
           merge-multiple: true
+      # the signed macOS archives from the pkg job replace the unsigned ones
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: signed
+      - run: cp -f signed/* assets/
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

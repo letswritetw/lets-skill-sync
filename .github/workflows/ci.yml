@@ -114,16 +114,32 @@ jobs:
 
   package-macos:
     runs-on: macos-latest
+    # Signs and notarizes like a release when the Developer ID secrets are
+    # available (not for pull requests from forks).
+    env:
+      MACOS_CERTS_P12: ${{ secrets.MACOS_CERTS_P12 }}
+      MACOS_CERTS_PASSWORD: ${{ secrets.MACOS_CERTS_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: signing identities
+        if: env.MACOS_CERTS_P12 != ''
+        run: packaging/macos/signing.sh setup
       - name: build the installer wizard
         run: |
           for a in arm64 amd64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$a go build -ldflags "-X github.com/letswritetw/lets-skill-sync/internal/app.Version=v0.0.0-ci" -o "lss-$a" ./cmd/lss; done
           packaging/macos/build-pkg.sh v0.0.0-ci lss-arm64 lss-amd64 dist/lss-macos.pkg
           pkgutil --check-signature dist/lss-macos.pkg || true
+      - name: notarize it
+        if: env.MACOS_CERTS_P12 != ''
+        run: |
+          packaging/macos/signing.sh notarize dist/lss-macos.pkg
+          spctl --assess --type install --verbose=4 dist/lss-macos.pkg
       - name: install it like a person would
         run: |
           sudo mkdir -p "/Applications/Lets Skill Sync.app"  # the v0.3.0 name, removed on upgrade
@@ -132,9 +148,16 @@ jobs:
           /usr/local/bin/lss version
           lipo -archs /usr/local/bin/lss
           test -x "/Applications/Let's Skills Sync.app/Contents/MacOS/launcher"
+          lipo -archs "/Applications/Let's Skills Sync.app/Contents/MacOS/launcher"
           test -f "/Applications/Let's Skills Sync.app/Contents/Resources/AppIcon.icns"
           plutil -lint "/Applications/Let's Skills Sync.app/Contents/Info.plist"
           pkgutil --pkgs | grep tw.letswrite.lss
+      - name: Gatekeeper accepts what it installed
+        if: env.MACOS_CERTS_P12 != ''
+        run: |
+          codesign --verify --deep --strict --verbose=2 "/Applications/Let's Skills Sync.app"
+          codesign --verify --strict --verbose=2 /usr/local/bin/lss
+          spctl --assess --type execute --verbose=4 "/Applications/Let's Skills Sync.app"
 
   package-windows:
     runs-on: windows-latest

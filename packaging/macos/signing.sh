@@ -1,0 +1,62 @@
+#!/bin/sh
+# Signing and notarizing on a macOS runner, used by the release and CI workflows.
+#
+#   signing.sh setup                 import the Developer ID certificates into a
+#                                    temporary keychain; writes LSS_SIGN_APP and
+#                                    LSS_SIGN_INSTALLER to $GITHUB_ENV
+#   signing.sh sign <binary...>      sign programs (hardened runtime, timestamp)
+#   signing.sh notarize <file>       send a .pkg or .zip to Apple and wait;
+#                                    a .pkg gets the ticket stapled to it
+#
+# Needs MACOS_CERTS_P12 (base64 of a .p12 with both certificates),
+# MACOS_CERTS_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID.
+set -eu
+
+case "$1" in
+setup)
+  kc="$RUNNER_TEMP/lss-signing.keychain-db"
+  kp="$(uuidgen)"
+  security create-keychain -p "$kp" "$kc"
+  security set-keychain-settings -lut 21600 "$kc"
+  security unlock-keychain -p "$kp" "$kc"
+  printf '%s' "$MACOS_CERTS_P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
+  security import "$RUNNER_TEMP/certs.p12" -k "$kc" -P "$MACOS_CERTS_PASSWORD" \
+    -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
+  rm -f "$RUNNER_TEMP/certs.p12"
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$kc" >/dev/null
+  # search this keychain first (productbuild has no --keychain option)
+  security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+  app="$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application/ {print $2; exit}')"
+  inst="$(security find-identity -v -p basic "$kc" | awk '/Developer ID Installer/ {print $2; exit}')"
+  if [ -z "$app" ] || [ -z "$inst" ]; then
+    echo "MACOS_CERTS_P12 must hold both a Developer ID Application and a Developer ID Installer certificate with their private keys:"
+    security find-identity -v -p basic "$kc"
+    exit 1
+  fi
+  echo "LSS_SIGN_APP=$app" >> "$GITHUB_ENV"
+  echo "LSS_SIGN_INSTALLER=$inst" >> "$GITHUB_ENV"
+  echo "signing identities ready"
+  ;;
+sign)
+  shift
+  for f in "$@"; do
+    codesign --force --options runtime --timestamp --sign "$LSS_SIGN_APP" "$f"
+    codesign --verify --strict --verbose=2 "$f"
+  done
+  ;;
+notarize)
+  out="$(xcrun notarytool submit "$2" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
+    --team-id "$APPLE_TEAM_ID" --wait --output-format json)" || true
+  echo "$out"
+  id="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+  status="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
+  if [ "$status" != Accepted ]; then
+    echo "notarization of $2 was not accepted (status: ${status:-none})"
+    [ -n "$id" ] && xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" || true
+    exit 1
+  fi
+  case "$2" in *.pkg) xcrun stapler staple "$2" && xcrun stapler validate "$2" ;; esac
+  ;;
+*)
+  echo "usage: signing.sh setup | sign <binary...> | notarize <file>"; exit 2 ;;
+esac
