@@ -195,7 +195,7 @@ body {
   translate: -50% 0;
   padding: 1px 10px;
   border-radius: 999px;
-  background: var(--lss-line);
+  background: var(--balsa-color-primary);
   color: var(--balsa-color-primary-foreground);
   font-size: 0.78rem;
   font-weight: 600;

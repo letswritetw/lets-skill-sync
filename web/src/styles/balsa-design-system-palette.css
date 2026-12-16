@@ -9,7 +9,7 @@
   --balsa-color-surface-elevated: light-dark(#ffffff, #121e42);
   --balsa-color-muted: light-dark(#e4e9f4, #18244b);
   --balsa-color-muted-foreground: light-dark(#55627f, #9aa6c6);
-  --balsa-color-primary: light-dark(#167fff, #42a6f7);
+  --balsa-color-primary: light-dark(#0b6fe8, #42a6f7); /* #167fff darkened so white text reads at 4.7:1 */
   --balsa-color-primary-foreground: light-dark(#ffffff, #04142e);
   --balsa-color-secondary: light-dark(#55627f, #9aa6c6);
   --balsa-color-accent: light-dark(#42a6f7, #167fff);
