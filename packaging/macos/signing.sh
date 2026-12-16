@@ -19,9 +19,25 @@ setup)
   security create-keychain -p "$kp" "$kc"
   security set-keychain-settings -lut 21600 "$kc"
   security unlock-keychain -p "$kp" "$kc"
-  printf '%s' "$MACOS_CERTS_P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
-  security import "$RUNNER_TEMP/certs.p12" -k "$kc" -P "$MACOS_CERTS_PASSWORD" \
-    -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
+  if ! printf '%s' "$MACOS_CERTS_P12" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/certs.p12" 2>/dev/null; then
+    echo "MACOS_CERTS_P12 is not base64 text: copy it again with  base64 -i lss-certs.p12 | pbcopy"
+    exit 1
+  fi
+  # say what arrived without showing it: a .p12 is DER, starting with 0x30
+  size="$(wc -c < "$RUNNER_TEMP/certs.p12" | tr -d ' ')"
+  head="$(head -c 1 "$RUNNER_TEMP/certs.p12" | od -An -tx1 | tr -d ' ')"
+  echo "MACOS_CERTS_P12 decodes to $size bytes (first byte 0x$head; a .p12 starts with 0x30)"
+  echo "MACOS_CERTS_PASSWORD is ${#MACOS_CERTS_PASSWORD} characters long"
+  if [ "$head" != 30 ]; then
+    echo "that is not a .p12 file: export it again and copy it with  base64 -i lss-certs.p12 | pbcopy"
+    exit 1
+  fi
+  if ! security import "$RUNNER_TEMP/certs.p12" -k "$kc" -P "$MACOS_CERTS_PASSWORD" \
+    -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild; then
+    echo "the .p12 did not open with MACOS_CERTS_PASSWORD: check that it is the password set when exporting,"
+    echo "or export again and update both MACOS_CERTS_P12 and MACOS_CERTS_PASSWORD"
+    exit 1
+  fi
   rm -f "$RUNNER_TEMP/certs.p12"
   security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$kc" >/dev/null
   # search this keychain first (productbuild has no --keychain option)
