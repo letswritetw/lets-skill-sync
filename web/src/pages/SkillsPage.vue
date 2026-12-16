@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Check, ChevronRight, CircleAlert, Download, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
+import { ChevronRight, Download, PenLine, Pin, RefreshCw, Search, TriangleAlert, Inbox } from "@lucide/vue";
 import Button from "@/components/ui/Button.vue";
 import Input from "@/components/ui/Input.vue";
 import Table from "@/components/ui/Table.vue";
@@ -12,8 +12,8 @@ import CodeBlock from "@/components/ui/CodeBlock.vue";
 import Skeleton from "@/components/ui/Skeleton.vue";
 import Checkbox from "@/components/ui/Checkbox.vue";
 import {
-  agentShort, ask, busy, cachedDoc, checkUpdates, checking, exec, reaches, repoOf, run, short, shortSource, showLog, skillDoc, state, toast, when,
-  type Choice, type Finding, type Outcome, type Skill,
+  agentShort, ask, busy, cachedDoc, checkUpdates, checking, doWork, fresh, reaches, repoOf, run, short, shortSource, skillDoc, state, when, work,
+  type Choice, type Finding, type Skill,
 } from "@/lss";
 
 const filter = ref("");
@@ -74,27 +74,10 @@ const checkedText = computed(() => {
 
 const chosen = computed(() => offered.value.filter((c) => picked.value[c.name]).map((c) => c.name));
 
-// The install dialog stays open through the whole install: it shows the
-// work while it runs and what arrived where when it is done, so nothing
-// happens out of sight. Closing it early lets the install finish in the
-// background, with a toast at the end.
-type Phase = "form" | "working" | "done" | "failed";
-const phase = ref<Phase>("form");
-const outcome = ref<Outcome | null>(null);
-const working = ref(""); // the source being installed, shortened
-const fromNet = ref(true);
-const elapsed = ref(0);
-let ticker: number | undefined;
-const fresh = ref<string[]>([]); // just installed: highlighted in the table
-const installed = computed(() => outcome.value?.report?.installed ?? []);
-const landed = computed(() => {
-  const r = outcome.value?.report;
-  if (!r?.deployed) return [];
-  return r.deployed.flatMap((d) => d.agents.map((a) => ({
-    name: state.value?.targets.find((t) => t.name === a)?.label ?? a,
-    ok: !d.error && installed.value.some((n) => d.skills.includes(n) && !d.skipped?.some((x) => x.skill === n)),
-  })));
-});
+// Submitting closes the form and the shared work dialog takes over: it
+// shows the steps, the result, and offers another install from here.
+const marked = ref<string[]>([]); // rows that just arrived or changed
+const markLabel = ref("剛裝好");
 
 function openInstall() {
   installing.value = true;
@@ -107,65 +90,41 @@ async function install(all = false) {
   const args = ["install", s];
   if (all) args.push("--all");
   else if (chosen.value.length) args.push("--skill", chosen.value.join(","));
-  working.value = shortSource(s) + (chosen.value.length ? `（${chosen.value.length} 個）` : "");
-  fromNet.value = !/^(file:|\/|~|\.|[A-Za-z]:[\\/])/.test(s);
-  phase.value = "working";
-  elapsed.value = 0;
-  ticker = window.setInterval(() => elapsed.value++, 1000);
-  const o = await exec(args, "安裝 " + working.value);
-  clearInterval(ticker);
-  if (!o) return void (phase.value = "form");
-  outcome.value = o;
-  if (o.choices) {
+  const subject = shortSource(s) + (chosen.value.length ? `（${chosen.value.length} 個）` : "");
+  installing.value = false;
+  const o = await doWork("install", args, subject, { slow: !/^(file:|\/|~|\.|[A-Za-z]:[\\/])/.test(s), again: openInstall });
+  if (o?.choices) {
     // the source holds several skills: ask which
     offered.value = o.choices;
     picked.value = {};
-    phase.value = "form";
     installing.value = true;
     return;
   }
-  if (!o.ok) {
-    phase.value = "failed"; // what was typed stays, to be corrected
-    if (!installing.value) toast("沒有安裝完成：" + working.value, "warning", "按左下角的訊息紀錄看原因。");
-    return;
-  }
-  phase.value = "done";
-  src.value = "";
-  offered.value = [];
-  picked.value = {};
-  fresh.value = o.report?.installed ?? [];
-  if (!installing.value) {
-    // closed early: say it here, and point at the rows
-    toast(`已安裝 ${fresh.value.join("、") || working.value}`, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
-    showFresh();
+  if (o?.ok) {
+    // the next install starts from an empty box; a failure keeps the text
+    src.value = "";
+    offered.value = [];
+    picked.value = {};
   }
 }
-// the next install starts from an empty form
-function again() {
-  phase.value = "form";
-  outcome.value = null;
-  nextTick(() => document.getElementById("install-src")?.focus());
+function updateAll() {
+  doWork("update", ["update"], `${waiting.value.length} 個有新版的 skill`);
 }
-function finish(open?: string) {
-  installing.value = false;
-  if (open) select(open);
+function updateOne(name: string) {
+  doWork("update", ["update", name], name);
 }
-// when the dialog closes after an install, unfold and mark the new rows
-watch(installing, (on) => {
-  if (on) return;
-  if (phase.value === "done") {
-    showFresh();
-    phase.value = "form";
-  } else if (phase.value === "failed") phase.value = "form";
-});
-function showFresh() {
+// when the work dialog is gone, unfold and mark what changed
+watch([() => work.open, fresh], () => {
+  if (work.open || !fresh.value.length) return;
   const names = fresh.value;
-  if (!names.length) return;
+  fresh.value = [];
   filter.value = "";
   for (const [repo, items] of groups.value) if (items.some((s) => names.includes(s.name)) && !isOpen(repo, items)) toggle(repo, items);
+  markLabel.value = work.kind === "install" ? "剛裝好" : "剛更新";
+  marked.value = names;
   nextTick(() => document.querySelector(`[data-skill="${names[0]}"]`)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-  window.setTimeout(() => (fresh.value = []), 4000);
-}
+  window.setTimeout(() => (marked.value = []), 4000);
+});
 
 async function newSkill() {
   const name = await ask("新 skill 的名稱", "只能用小寫英文、數字和 -，例如 meeting-notes。會建立在 hub 裡，再用你習慣的編輯器修改 SKILL.md。", "建立", "");
@@ -179,12 +138,14 @@ async function adopt() {
   );
   if (ok !== null) run(["import"], "收進電腦裡現有的 skills", "已收進電腦裡現有的 skills");
 }
+// the drawer closes first, so the question is not hidden behind it; a
+// cancel brings the drawer back
 async function remove(name: string) {
+  selected.value = null;
+  await nextTick();
   const ok = await ask(`移除 ${name}？`, "每台連到同一個 GitHub repo 的電腦都會一起移除。", "移除");
-  if (ok !== null) {
-    selected.value = null;
-    run(["remove", name], "移除 " + name, "已移除 " + name);
-  }
+  if (ok === null) selected.value = name;
+  else doWork("remove", ["remove", name], name);
 }
 function select(name: string) {
   selected.value = name;
@@ -230,10 +191,10 @@ defineExpose({ openInstall, newSkill, select });
       <div class="flex w-full flex-wrap items-end gap-2 sm:w-auto">
         <span class="label-sr w-full sm:w-56"><Input id="filter" v-model="filter" label="篩選名稱或說明" placeholder="篩選…（按 /）" size="sm" /></span>
         <Button v-if="waiting.length" variant="outline" size="sm" :prefix-icon="RefreshCw" :disabled="!!busy"
-          @click="run(['update'], '全部更新', '已全部更新到最新版本')">更新 {{ waiting.length }} 個新版</Button>
+          @click="updateAll">更新 {{ waiting.length }} 個新版</Button>
         <Button v-else variant="outline" color="neutral" size="sm" :prefix-icon="Search" :loading="checking" @click="checkUpdates(true)">檢查更新</Button>
         <Button v-if="groups.some(([, i]) => foldable(i)) && !filter.trim()" variant="soft" color="neutral" size="sm" @click="toggleAll">{{ allOpen ? "全部收合" : "全部展開" }}</Button>
-        <Button size="sm" :prefix-icon="Download" :loading="phase === 'working'" @click="openInstall">{{ phase === "working" ? "安裝中…" : "安裝 skill" }}</Button>
+        <Button size="sm" :prefix-icon="Download" :loading="busy?.startsWith('安裝 ') ?? false" @click="openInstall">{{ busy?.startsWith("安裝 ") ? "安裝中…" : "安裝 skill" }}</Button>
       </div>
     </header>
 
@@ -283,9 +244,9 @@ defineExpose({ openInstall, newSkill, select });
             </span>
           </td>
         </tr>
-        <tr v-for="s in isOpen(repo, items) ? items : []" :key="s.name" data-row :data-skill="s.name" :data-fresh="fresh.includes(s.name) || undefined" :aria-selected="selected === s.name" @click="select(s.name)">
+        <tr v-for="s in isOpen(repo, items) ? items : []" :key="s.name" data-row :data-skill="s.name" :data-fresh="marked.includes(s.name) || undefined" :aria-selected="selected === s.name" @click="select(s.name)">
           <th scope="row" class="font-normal">
-            <span class="skill-line"><button type="button" class="skill-name" :aria-expanded="selected === s.name" @click.stop="select(s.name)">{{ s.name }}</button><span v-if="fresh.includes(s.name)" class="fresh-tag">剛裝好</span></span>
+            <span class="skill-line"><button type="button" class="skill-name" :aria-expanded="selected === s.name" @click.stop="select(s.name)">{{ s.name }}</button><span v-if="marked.includes(s.name)" class="fresh-tag">{{ markLabel }}</span></span>
             <span class="skill-desc">{{ s.description || "沒有說明" }}</span>
             <span class="status-inline mt-2 flex-wrap gap-1">
               <Badge v-if="s.update_to" color="primary" size="sm">有新版</Badge>
@@ -322,10 +283,9 @@ defineExpose({ openInstall, newSkill, select });
     </div>
   </section>
 
-  <Modal id="install" v-model="installing" variant="surface" :close-label="phase === 'working' ? '在背景繼續' : '關閉'"
-    :title="{ form: '安裝 skill', working: '正在安裝', done: '安裝好了', failed: '沒有安裝完成' }[phase]"
-    :description="phase === 'form' ? '貼 GitHub 網址、owner/repo/資料夾 或電腦裡的資料夾。每次安裝前都會先做安全掃描。' : undefined">
-    <form v-if="phase === 'form'" id="install-form" class="grid gap-4" novalidate @submit.prevent="install()">
+  <Modal id="install" v-model="installing" title="安裝 skill" variant="surface" close-label="取消"
+    description="貼 GitHub 網址、owner/repo/資料夾 或電腦裡的資料夾。每次安裝前都會先做安全掃描。">
+    <form id="install-form" class="grid gap-4" novalidate @submit.prevent="install()">
       <Input id="install-src" v-model="src" label="從哪裡安裝" placeholder="anthropics/skills/skills/pdf" required
         hint="repo 裡有很多個 skill 時，會先列出來讓你勾選。" />
       <fieldset v-if="offered.length" class="grid gap-3">
@@ -335,54 +295,11 @@ defineExpose({ openInstall, newSkill, select });
         </div>
       </fieldset>
     </form>
-
-    <div v-else-if="phase === 'working'" class="install-work" role="status" aria-live="polite">
-      <p class="install-src mono">{{ working }}</p>
-      <ol class="install-steps" aria-label="安裝會經過的步驟">
-        <li>下載</li><li>安全掃描</li><li>存進 hub</li><li>放進 agents</li>
-      </ol>
-      <div class="install-track" aria-hidden="true"><span /></div>
-      <p class="quiet text-sm">已經 {{ elapsed }} 秒。{{ fromNet ? "從 GitHub 下載要看網路速度；" : "" }}可以先關掉這個視窗，裝好會通知你。</p>
-    </div>
-
-    <div v-else-if="phase === 'done'" class="install-done" role="status" aria-live="polite">
-      <span class="install-mark" aria-hidden="true"><Check /></span>
-      <div class="grid gap-1">
-        <p class="install-names">{{ installed.join("、") || working }}</p>
-        <p class="quiet text-sm">已存進 hub。{{ state?.ahead || state?.dirty ? "推送之後，其他電腦拉取就會拿到。" : "" }}</p>
-      </div>
-      <ul v-if="landed.length" class="install-landed" aria-label="放進了哪些 agent">
-        <li v-for="a in landed" :key="a.name" :data-ok="a.ok"><span class="reach" :data-on="a.ok" aria-hidden="true" />{{ a.name }}<span class="sr-only">{{ a.ok ? "：已放進" : "：沒有放進" }}</span></li>
-      </ul>
-      <Alert v-for="(w, i) in outcome?.notes.warn ?? []" :id="`install-warn-${i}`" :key="i" size="sm" color="warning" variant="soft" :title="w" persistent />
-    </div>
-
-    <div v-else class="install-done" role="alert">
-      <span class="install-mark" data-bad aria-hidden="true"><CircleAlert /></span>
-      <div class="grid gap-1">
-        <p class="install-names">{{ working }}</p>
-        <p class="text-sm">{{ outcome?.errorZh }}</p>
-        <p v-if="outcome?.error" class="quiet mono break-all text-xs">{{ outcome.error }}</p>
-      </div>
-    </div>
-
     <template #footer="{ close }">
-      <template v-if="phase === 'form'">
-        <Button variant="outline" color="neutral" @click="close">取消</Button>
-        <Button v-if="offered.length" variant="outline" :disabled="!!busy" @click="install(true)">全部安裝</Button>
-        <Button :disabled="!src.trim() || !!busy || (offered.length > 0 && !chosen.length)" @click="install()">
-          {{ offered.length ? `安裝選取的 ${chosen.length} 個` : "安裝" }}</Button>
-      </template>
-      <Button v-else-if="phase === 'working'" variant="outline" color="neutral" @click="close">在背景繼續</Button>
-      <template v-else-if="phase === 'done'">
-        <Button variant="outline" color="neutral" :prefix-icon="Download" @click="again">再安裝一個</Button>
-        <Button v-if="installed.length === 1" variant="outline" color="neutral" @click="finish(installed[0])">看看 {{ installed[0] }}</Button>
-        <Button @click="finish()">完成</Button>
-      </template>
-      <template v-else>
-        <Button variant="outline" color="neutral" @click="showLog">完整訊息</Button>
-        <Button @click="again">修改後再試</Button>
-      </template>
+      <Button variant="outline" color="neutral" @click="close">取消</Button>
+      <Button v-if="offered.length" variant="outline" :disabled="!!busy" @click="install(true)">全部安裝</Button>
+      <Button :disabled="!src.trim() || !!busy || (offered.length > 0 && !chosen.length)" @click="install()">
+        {{ offered.length ? `安裝選取的 ${chosen.length} 個` : "安裝" }}</Button>
     </template>
   </Modal>
 
@@ -392,7 +309,7 @@ defineExpose({ openInstall, newSkill, select });
       <div class="flex flex-wrap gap-2">
         <template v-if="current.source !== 'local'">
           <Button size="sm" :variant="current.update_to ? 'solid' : 'outline'" :prefix-icon="RefreshCw" :disabled="!!busy"
-            @click="run(['update', current.name], '更新 ' + current.name, '已更新 ' + current.name)">{{ current.update_to ? "更新到新版" : "更新" }}</Button>
+            @click="updateOne(current.name)">{{ current.update_to ? "更新到新版" : "更新" }}</Button>
           <Button size="sm" variant="outline" color="neutral" :prefix-icon="Pin" :disabled="!!busy"
             @click="run([current.pinned ? 'unpin' : 'pin', current.name], current.pinned ? '取消固定' : '固定版本', current.pinned ? '已取消固定，之後會跟著更新' : '已固定在目前版本')">{{ current.pinned ? "取消固定" : "固定版本" }}</Button>
         </template>

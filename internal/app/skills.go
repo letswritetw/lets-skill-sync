@@ -53,6 +53,7 @@ func (a *App) cmdInstall(args []string) error {
 	if *ref != "" {
 		src.Ref = *ref
 	}
+	a.step("fetch")
 	a.printf("Fetching %s", src.ID)
 	if src.Path != "" {
 		a.printf(" (%s)", src.Path)
@@ -106,6 +107,7 @@ func (a *App) cmdInstall(args []string) error {
 		chosen[0].Name = *as
 	}
 
+	a.step("scan")
 	var installed []string
 	for _, fd := range chosen {
 		if err := skill.ValidName(fd.Name); err != nil {
@@ -144,6 +146,7 @@ func (a *App) cmdInstall(args []string) error {
 		installed = append(installed, fd.Name)
 		a.printf("  + %s %s\n", fd.Name, shortCommit(f.Commit))
 	}
+	a.step("hub")
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
@@ -159,6 +162,7 @@ func (a *App) cmdInstall(args []string) error {
 	if *noSync {
 		return nil
 	}
+	a.step("deploy")
 	return a.syncDevice(c, syncOpts{quiet: true})
 }
 
@@ -186,7 +190,9 @@ func (a *App) cmdUpdate(args []string) error {
 	}
 	if !*check {
 		a.printf("%d skill(s) updated\n", len(r.updated))
+		a.note(func(rep *report) { rep.Updated = r.updated })
 		if !*noSync && len(r.updated) > 0 {
+			a.step("deploy")
 			if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
 				return err
 			}
@@ -238,6 +244,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 	sort.Slice(keys, func(i, j int) bool { return keys[i].src < keys[j].src })
 
 	for _, k := range keys {
+		a.step("fetch")
 		src := source.FromManifest(k.src, "", k.ref)
 		f, err := source.Fetch(src)
 		if err != nil {
@@ -271,6 +278,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 				res.pending[name] = pendingUpdate{From: info.Commit, To: f.Commit}
 				continue
 			}
+			a.step("scan")
 			if err := a.checkSkill(name, dir, allowRisky); err != nil {
 				res.failures = append(res.failures, err.Error())
 				continue
@@ -299,6 +307,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 		a.printf("%d update(s) available\n", len(res.updated))
 		return res, nil
 	}
+	a.step("hub")
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return nil, err
 	}
@@ -354,6 +363,7 @@ func (a *App) cmdRemove(args []string) error {
 	if err != nil {
 		return err
 	}
+	a.step("hub")
 	for _, n := range pos {
 		if err := skill.ValidName(n); err != nil {
 			return err
@@ -375,9 +385,11 @@ func (a *App) cmdRemove(args []string) error {
 	if err := a.save(c, "lss: remove "+strings.Join(pos, ", ")); err != nil {
 		return err
 	}
+	a.note(func(r *report) { r.Removed = pos })
 	if *noSync {
 		return nil
 	}
+	a.step("deploy")
 	return a.syncDevice(c, syncOpts{quiet: true})
 }
 

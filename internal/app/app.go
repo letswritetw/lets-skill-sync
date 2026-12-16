@@ -33,6 +33,16 @@ type App struct {
 	project bool
 	// report, when set (by the interface), collects structured results.
 	report *report
+	// progress, when set (by the interface), hears which step a long
+	// command is on: fetch, scan, hub, deploy.
+	progress func(step string)
+}
+
+// step tells the interface what the command is doing now.
+func (a *App) step(s string) {
+	if a.progress != nil {
+		a.progress(s)
+	}
 }
 
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Out, format, args...) }

@@ -73,6 +73,9 @@ type uiServer struct {
 	token string
 	addr  string
 	mu    sync.Mutex
+
+	stepMu sync.Mutex
+	step   string // what the running command is doing, for /api/progress
 }
 
 func (s *uiServer) handler() http.Handler {
@@ -151,13 +154,17 @@ func (s *uiServer) handler() http.Handler {
 		}
 		// the background update check only reads, and may take a while:
 		// let the user keep working while it runs
+		var progress func(string) // only the command holding the lock reports steps
 		if !(len(req.Args) == 2 && (req.Args[0] == "update" || req.Args[0] == "self-update") && req.Args[1] == "--check") {
 			s.mu.Lock()
 			defer s.mu.Unlock()
+			progress = s.setStep
+			s.setStep("")
+			defer s.setStep("")
 		}
 		var out bytes.Buffer
 		rep := &report{}
-		err := (&App{Out: &out, Err: &out, report: rep}).Run(req.Args)
+		err := (&App{Out: &out, Err: &out, report: rep, progress: progress}).Run(req.Args)
 		res := map[string]any{"ok": err == nil, "output": out.String(), "report": rep}
 		if err != nil {
 			res["error"] = err.Error()
@@ -169,7 +176,20 @@ func (s *uiServer) handler() http.Handler {
 		}
 		writeJSON(w, res)
 	}))
+	// which step the running command is on; read while /api/run waits
+	mux.HandleFunc("/api/progress", s.guard(func(w http.ResponseWriter, r *http.Request) {
+		s.stepMu.Lock()
+		st := s.step
+		s.stepMu.Unlock()
+		writeJSON(w, map[string]string{"step": st})
+	}))
 	return mux
+}
+
+func (s *uiServer) setStep(st string) {
+	s.stepMu.Lock()
+	s.step = st
+	s.stepMu.Unlock()
 }
 
 // guard rejects requests without the session token or with a foreign Host

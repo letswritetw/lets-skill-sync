@@ -13,11 +13,12 @@ import Input from "@/components/ui/Input.vue";
 import CodeBlock from "@/components/ui/CodeBlock.vue";
 import CommandMenu from "@/components/ui/CommandMenu.vue";
 import ToastViewport from "@/components/ui/ToastViewport.vue";
+import WorkDialog from "@/components/WorkDialog.vue";
 import Kbd from "@/components/ui/Kbd.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { CommandGroup, CommandItem } from "@/components/ui/command";
 import { balsaTheme } from "@/themes/balsa";
-import { busy, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, refresh, run, state, toasts } from "@/lss";
+import { busy, doWork, checkRelease, checkUpdates, log, release, skipRelease, updateSelf, offline, prompt, refresh, run, state, toasts } from "@/lss";
 import RouteStrip from "@/components/RouteStrip.vue";
 import Logo from "@/components/Logo.vue";
 import SetupPage from "@/pages/SetupPage.vue";
@@ -55,7 +56,7 @@ const actions = computed(() => {
     { id: "install", label: "安裝 skill", icon: Download, act: () => { page.value = "skills"; skills.value?.openInstall(); } },
     { id: "new", label: "寫一個新的 skill", icon: PenLine, act: () => { page.value = "skills"; skills.value?.newSkill(); } },
     { id: "check", label: "檢查更新", icon: RefreshCw, act: () => checkUpdates(true) },
-    { id: "update", label: "全部更新", icon: RefreshCw, act: cmd(["update"], "全部更新", "已全部更新到最新版本") },
+    { id: "update", label: "全部更新", icon: RefreshCw, act: () => { page.value = "skills"; doWork("update", ["update"], "全部 skill"); } },
     { id: "sync", label: "重新部署", icon: RefreshCw, act: cmd(["sync"], "重新部署", "已重新部署到每個 agent") },
     { id: "doctor", label: "健康檢查", icon: HeartPulse, act: cmd(["doctor"], "健康檢查") },
     { id: "audit", label: "掃描全部 skills", icon: ShieldCheck, act: cmd(["audit"], "掃描全部 skills") },
@@ -165,6 +166,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
       </template>
     </Modal>
 
+    <WorkDialog @open="(n) => { page = 'skills'; skills?.select(n); }" />
     <ToastViewport v-model="toasts" label="通知" />
   </BalsaThemeProvider>
 </template>

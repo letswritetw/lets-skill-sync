@@ -143,6 +143,8 @@ export interface Choice {
 }
 export interface Report {
   installed?: string[];
+  updated?: string[];
+  removed?: string[];
   synced: boolean;
   no_agents?: boolean;
   latest?: { version: string; newer: boolean };
@@ -165,7 +167,8 @@ const agentName = (n: string) => state.value?.targets.find((t) => t.name === n)?
 
 // deployNotes turns what a sync did into Chinese: where skills arrived and
 // where they could not be placed. With installed skills it speaks about them.
-function deployNotes(r: Report): { ok: string; warn: string[] } {
+function deployNotes(rep: Report): { ok: string; warn: string[] } {
+  const r = { ...rep, installed: rep.installed ?? rep.updated };
   if (!r.synced) return { ok: "", warn: [] };
   if (r.no_agents) return { ok: "", warn: ["這台電腦沒有開啟任何 agent，skill 只存進 hub。到 Agents 頁打開要用的工具。"] };
   const warn: string[] = [];
@@ -225,6 +228,78 @@ export async function run(args: string[], label: string, done?: string): Promise
   }
   toast(done || "完成：" + label, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
   return null;
+}
+
+// ---- work dialog ----
+// Installs, updates and removals show their work in one dialog: the steps
+// lss reports while it runs, then what changed and where it arrived.
+
+export type Step = "fetch" | "scan" | "hub" | "deploy";
+export type WorkKind = "install" | "update" | "remove";
+export const STEPS: Record<WorkKind, { step: Step; label: string }[]> = {
+  install: [{ step: "fetch", label: "下載" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
+  update: [{ step: "fetch", label: "下載新版" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
+  remove: [{ step: "hub", label: "從 hub 移除" }, { step: "deploy", label: "從 agents 移除" }],
+};
+export const work = reactive({
+  open: false,
+  kind: "install" as WorkKind,
+  subject: "", // what is being worked on, in one line
+  phase: "working" as "working" | "done" | "failed",
+  step: "" as Step | "",
+  elapsed: 0,
+  slow: false, // the source is on the network
+  outcome: null as Outcome | null,
+  pushing: false,
+  pushed: "" as "" | "ok" | "failed",
+  again: null as null | (() => void), // "install another"
+});
+// skills that just arrived or changed: the Skills page marks their rows
+export const fresh = ref<string[]>([]);
+
+export async function doWork(kind: WorkKind, args: string[], subject: string, opts: { slow?: boolean; again?: () => void } = {}): Promise<Outcome | null> {
+  if (busy.value) return null;
+  Object.assign(work, { open: true, kind, subject, phase: "working", step: "", elapsed: 0, slow: !!opts.slow, outcome: null, pushing: false, pushed: "", again: opts.again ?? null });
+  const tick = window.setInterval(() => work.elapsed++, 1000);
+  let polling = true;
+  (async () => {
+    while (polling) {
+      try {
+        const p = await api<{ step: Step | "" }>("/api/progress");
+        if (polling && p.step) work.step = p.step;
+      } catch {
+        /* the next poll may work */
+      }
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+  })();
+  const verb = { install: "安裝", update: "更新", remove: "移除" }[kind];
+  const o = await exec(args, verb + " " + subject);
+  polling = false;
+  clearInterval(tick);
+  if (!o) return (work.open = false), null;
+  if (o.choices) {
+    work.open = false; // the caller asks which skills
+    return o;
+  }
+  work.outcome = o;
+  work.phase = o.ok ? "done" : "failed";
+  const names = o.report?.installed ?? o.report?.updated ?? [];
+  if (o.ok && kind !== "remove") fresh.value = names;
+  if (!work.open) {
+    // sent to the background: say how it went
+    if (o.ok) toast(`已${verb} ${(names.length ? names : o.report?.removed ?? [subject]).join("、")}`, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
+    else log.open = true;
+  }
+  return o;
+}
+
+// pushNow shares what was just done with the other devices from the dialog.
+export async function pushNow() {
+  work.pushing = true;
+  const o = await exec(["push"], "推送");
+  work.pushing = false;
+  work.pushed = o?.ok ? "ok" : "failed";
 }
 
 // shortSource turns what the user pasted into something readable in one line.
