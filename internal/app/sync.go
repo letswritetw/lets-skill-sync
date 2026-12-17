@@ -108,6 +108,9 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 	if len(plans) == 0 {
 		a.printf("No agents enabled on this device (lss targets enable <name>).\n")
 		a.note(func(r *report) { r.Synced, r.NoAgents = !o.dryRun, true })
+		if !o.dryRun {
+			a.refreshPlugin(c)
+		}
 		return nil
 	}
 	home, err := paths.Home()
@@ -184,6 +187,9 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 		a.printf(", %d skipped (an unmanaged folder of the same name exists; see above)", skipped)
 	}
 	a.printf("\n")
+	if !o.dryRun {
+		a.refreshPlugin(c)
+	}
 	if !o.dryRun && len(errs) == 0 && c.project == "" {
 		c.state.LastSync = time.Now().UTC().Format(time.RFC3339)
 		patchState(func(s *localState) { s.LastSync = c.state.LastSync })

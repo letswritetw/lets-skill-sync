@@ -132,6 +132,8 @@ func (a *App) Run(args []string) error {
 		return a.cmdConfig(rest)
 	case "schedule":
 		return a.cmdSchedule(rest)
+	case "claude-plugin":
+		return a.cmdClaudePlugin(rest)
 	case "ui":
 		return a.cmdUI(rest)
 	case "self-update":
@@ -172,6 +174,7 @@ Agents on this device
   lss targets mode <auto|link|copy> [name]
   lss exclude|include <skill...>                       keep a skill off this device
   lss sync [--dry-run] [--force]                       deploy hub skills into the agents' folders
+  lss claude-plugin [--no-register | --remove]         show hub skills in Claude Desktop as a local plugin
 
 Devices (GitHub)
   lss push [-m msg]                                    commit and push the hub
