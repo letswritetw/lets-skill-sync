@@ -123,6 +123,9 @@ func (a *App) cmdImport(args []string) error {
 
 	type cand struct{ name, dir, target string }
 	var picked []cand
+	// held are the skills left where they are, with the reason; the command
+	// fails when there are any so the interface does not report success
+	var held []failure
 	seen := map[string]string{} // name -> hash
 	for _, p := range plans {
 		ents, err := os.ReadDir(p.dir)
@@ -167,6 +170,9 @@ func (a *App) cmdImport(args []string) error {
 					a.printf("  differs   %s: the hub has a different version, which will take its place\n", name)
 				} else if hubHash != h {
 					a.printf("  skip      %s: the hub already has a different skill with this name\n", name)
+					held = append(held, failure{Skill: e.Name(),
+						Why: "the hub already has a different skill named " + name,
+						Zh:  fmt.Sprintf("hub 裡已經有另一個不同內容的 %s，所以沒有收進來。要改用 hub 的版本，按「移到備份」。", name)})
 					continue
 				}
 			}
@@ -175,6 +181,9 @@ func (a *App) cmdImport(args []string) error {
 		}
 	}
 	if len(picked) == 0 {
+		if len(held) > 0 {
+			return a.heldBack(held)
+		}
 		a.printf("Nothing to import: every skill in your agents' folders is already managed.\n")
 		return nil
 	}
@@ -196,6 +205,7 @@ func (a *App) cmdImport(args []string) error {
 			if err := a.checkSkill(cd.name, real, *allowRisky); err != nil {
 				a.printf("  skip      %v\n", err)
 				risky[cd.name] = true
+				held = append(held, failureOf(cd.name, err))
 				continue
 			}
 			if err := fsutil.ReplaceDir(real, c.hub.SkillPath(cd.name), hubSkip); err != nil {
@@ -239,8 +249,34 @@ func (a *App) cmdImport(args []string) error {
 			return err
 		}
 	}
-	a.printf("Imported %d skill(s); originals backed up in %s\n", len(added), backup)
-	return a.syncDevice(c, syncOpts{quiet: true})
+	if len(added) > 0 {
+		a.printf("Imported %d skill(s); originals backed up in %s\n", len(added), backup)
+	}
+	if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
+		return err
+	}
+	if len(held) > 0 {
+		return a.heldBack(held)
+	}
+	return nil
+}
+
+// heldBack reports the skills import left in the agents' folders. Before,
+// import printed "skip" and still succeeded, so the interface said a skill
+// had been adopted while it stayed on the unmanaged list.
+func (a *App) heldBack(held []failure) error {
+	a.note(func(r *report) { r.Failed = held })
+	var names, zhs []string
+	for _, f := range held {
+		names = append(names, f.Skill)
+		why := f.Zh
+		if why == "" {
+			why = f.Why
+		}
+		zhs = append(zhs, f.Skill+"："+why)
+	}
+	return zh(fmt.Errorf("%d skill(s) not imported: %s", len(held), strings.Join(names, ", ")),
+		"%d 個 skill 沒有收進 hub，仍留在 agent 資料夾：\n%s", len(held), strings.Join(zhs, "\n"))
 }
 
 func dirExists(p string) bool {
