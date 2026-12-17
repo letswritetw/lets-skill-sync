@@ -279,3 +279,38 @@ func TestImportThenRemoveKeepsOnlyBackup(t *testing.T) {
 		t.Fatalf("backups: %v", baks)
 	}
 }
+
+func TestThenRemoveReplacesDifferingCopyWithHubVersion(t *testing.T) {
+	root, _, _ := setup(t)
+	d := newDevice(t, root, "d", ".claude")
+	d.ok("init")
+	d.ok("new", "shared")
+	hubDir := filepath.Join(d.home, ".lss", "hub", "skills", "shared")
+	// a different copy of the same name that lss did not put there
+	must(t, os.Remove(d.path(".claude", "skills", "shared"))) // lss's own link
+	writeSkill(t, d.path(".claude", "skills", "shared"), "shared", "my own version")
+
+	c, err := (&App{}).open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bl := blockedSkills(c)
+	if len(bl) != 1 || bl[0].Skill != "shared" || bl[0].Diff == nil || len(bl[0].Diff.Changed) == 0 {
+		t.Fatalf("blocked should carry the difference: %+v", bl)
+	}
+
+	out := d.ok("import", "--then-remove", "shared")
+	if !strings.Contains(out, "differs") {
+		t.Fatalf("expected the difference to be reported:\n%s", out)
+	}
+	baks, _ := filepath.Glob(filepath.Join(d.home, ".lss", "backups", "import-*", "*", "shared"))
+	if len(baks) != 1 || !strings.Contains(readSkill(t, baks[0]), "my own version") {
+		t.Fatalf("the different copy must be backed up: %v", baks)
+	}
+	if !exists(hubDir) {
+		t.Fatal("the hub's skill must be kept")
+	}
+	if got := readSkill(t, d.path(".claude", "skills", "shared")); strings.Contains(got, "my own version") {
+		t.Fatal("hub's version should now be in the agent folder")
+	}
+}

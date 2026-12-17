@@ -23,6 +23,7 @@ import (
 
 	"github.com/letswritetw/lets-skill-sync/internal/audit"
 	"github.com/letswritetw/lets-skill-sync/internal/deploy"
+	"github.com/letswritetw/lets-skill-sync/internal/fsutil"
 	"github.com/letswritetw/lets-skill-sync/internal/gitx"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
 	"github.com/letswritetw/lets-skill-sync/internal/paths"
@@ -497,6 +498,9 @@ func unmanagedSkills(c *ctx) []uiUnmanaged {
 type uiBlocked struct {
 	Skill  string   `json:"skill"`
 	Agents []string `json:"agents"`
+	// Diff is how the agent folder's copy differs from the hub's, taken from
+	// the first agent folder that has one; nil when they are the same.
+	Diff *fsutil.Diff `json:"diff,omitempty"`
 }
 
 // blockedSkills finds the folders a sync would skip.
@@ -522,6 +526,12 @@ func blockedSkills(c *ctx) []uiBlocked {
 				i = len(out)
 				at[n] = i
 				out = append(out, uiBlocked{Skill: n})
+				if real, err := filepath.EvalSymlinks(dst); err == nil {
+					// a = the agent's copy, b = the hub's
+					if d, err := fsutil.DiffDirs(real, c.hub.SkillPath(n), hubSkip); err == nil && !d.Empty() {
+						out[i].Diff = &d
+					}
+				}
 			}
 			out[i].Agents = append(out[i].Agents, p.names...)
 		}

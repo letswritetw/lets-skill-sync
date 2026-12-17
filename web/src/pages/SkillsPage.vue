@@ -135,6 +135,24 @@ async function takeOver() {
   );
   if (ok !== null) run(["sync", "--force"], "改用 hub 的版本", "已改用 hub 的版本，原本的備份在 ~/.lss/backups");
 }
+// which files differ, a few names each so the question stays readable
+function diffText(d?: { changed?: string[]; only_a?: string[]; only_b?: string[] }) {
+  if (!d) return "兩邊內容相同。";
+  const part = (label: string, fs?: string[]) => {
+    if (!fs?.length) return "";
+    const shown = fs.slice(0, 5).join("、");
+    return `${label} ${fs.length} 個：${shown}${fs.length > 5 ? " 等" : ""}。`;
+  };
+  return [part("內容不同的檔案", d.changed), part("只有你這份有的檔案", d.only_a), part("只有 hub 有的檔案", d.only_b)].filter(Boolean).join("");
+}
+async function replaceOne(b: { skill: string; agents: string[]; diff?: { changed?: string[]; only_a?: string[]; only_b?: string[] } }) {
+  const ok = await ask(
+    `${b.skill} 改用 hub 的版本？`,
+    `${b.agents.map(agentLabel).join("、")} 資料夾裡的 ${b.skill} 和 hub 的版本不一樣。${diffText(b.diff)}按下去會把你那份移到 ~/.lss/backups，換成 hub 的版本；你那份的修改不會留在 hub，也不會推上 GitHub。要保留你的修改，請先備份或按「這台不用」。`,
+    "移到備份並換成 hub 的版本",
+  );
+  if (ok !== null) run(["import", "--then-remove", b.skill], "換成 hub 的 " + b.skill, `已換成 hub 的 ${b.skill}，你原本那份在 ~/.lss/backups`);
+}
 function keepOwn() {
   const names = blocked.value.map((b) => b.skill);
   run(["exclude", ...names], "這台保留自己的版本", `這台不再放 ${names.join("、")}，agent 資料夾裡原本的照舊`);
@@ -336,6 +354,13 @@ defineExpose({ openInstall, newSkill, select });
       <template #actions>
         <Button size="sm" variant="outline" :disabled="!!busy" @click="takeOver">改用 hub 的版本（原本的先備份）</Button>
         <Button size="sm" variant="soft" color="neutral" :disabled="!!busy" @click="keepOwn">這台不用，保留原本的</Button>
+        <div class="flex w-full flex-col gap-2">
+          <div v-for="b in blocked" :key="b.skill" class="flex flex-wrap items-center gap-2">
+            <span class="font-medium">{{ b.skill }}</span>
+            <span class="text-sm opacity-70">{{ b.diff ? "和 hub 的版本不同" : "和 hub 的版本相同" }}</span>
+            <Button size="sm" variant="outline" :disabled="!!busy" @click="replaceOne(b)">只換這個</Button>
+          </div>
+        </div>
       </template>
     </Alert>
     <Alert v-if="unmanaged.length" id="unmanaged" class="mb-4" color="info" variant="soft" :icon="Inbox" persistent

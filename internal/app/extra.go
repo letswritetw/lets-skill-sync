@@ -161,7 +161,11 @@ func (a *App) cmdImport(args []string) error {
 			}
 			if c.man.Skills[name] != nil || dirExists(c.hub.SkillPath(name)) {
 				hubHash, _ := fsutil.HashDir(c.hub.SkillPath(name), hubSkip)
-				if hubHash != h {
+				if hubHash != h && *thenRemove {
+					// the copy in the agent folder goes to the backup and the
+					// hub's version takes its place on the next sync
+					a.printf("  differs   %s: the hub has a different version, which will take its place\n", name)
+				} else if hubHash != h {
 					a.printf("  skip      %s: the hub already has a different skill with this name\n", name)
 					continue
 				}

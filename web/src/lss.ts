@@ -57,7 +57,8 @@ export interface State {
   targets: Target[];
   devices: Device[];
   project?: { root: string; targets: string[]; skills: Skill[] };
-  blocked?: { skill: string; agents: string[] }[];
+  // diff: how the agent folder's copy differs from the hub's (a = agent, b = hub)
+  blocked?: { skill: string; agents: string[]; diff?: { changed?: string[]; only_a?: string[]; only_b?: string[] } }[];
   // skill folders in the agents' folders that lss did not put there
   unmanaged?: { skill: string; agents: string[] }[];
 }

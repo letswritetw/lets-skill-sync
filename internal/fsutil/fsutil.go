@@ -119,3 +119,70 @@ func ReplaceDir(src, dst string, skip map[string]bool) error {
 	}
 	return os.RemoveAll(old)
 }
+
+// Diff is how two folders differ, by slash-separated relative file path.
+type Diff struct {
+	Changed []string `json:"changed,omitempty"` // in both, different content (CRLF ignored)
+	OnlyA   []string `json:"only_a,omitempty"`
+	OnlyB   []string `json:"only_b,omitempty"`
+}
+
+// Empty reports whether the two folders hold the same files.
+func (d Diff) Empty() bool { return len(d.Changed)+len(d.OnlyA)+len(d.OnlyB) == 0 }
+
+// DiffDirs compares the files of a and b, leaving out entries whose base
+// name is in skip.
+func DiffDirs(a, b string, skip map[string]bool) (Diff, error) {
+	read := func(dir string) (map[string]string, error) {
+		m := map[string]string{}
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if p != dir && skip[d.Name()] {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, p)
+			bs, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			m[filepath.ToSlash(rel)] = strings.ReplaceAll(string(bs), "\r\n", "\n")
+			return nil
+		})
+		return m, err
+	}
+	ma, err := read(a)
+	if err != nil {
+		return Diff{}, err
+	}
+	mb, err := read(b)
+	if err != nil {
+		return Diff{}, err
+	}
+	var d Diff
+	for f, ca := range ma {
+		cb, ok := mb[f]
+		switch {
+		case !ok:
+			d.OnlyA = append(d.OnlyA, f)
+		case ca != cb:
+			d.Changed = append(d.Changed, f)
+		}
+	}
+	for f := range mb {
+		if _, ok := ma[f]; !ok {
+			d.OnlyB = append(d.OnlyB, f)
+		}
+	}
+	sort.Strings(d.Changed)
+	sort.Strings(d.OnlyA)
+	sort.Strings(d.OnlyB)
+	return d, nil
+}
