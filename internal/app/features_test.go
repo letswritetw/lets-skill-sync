@@ -233,3 +233,49 @@ func TestLinkedSkillsFolderIsLeftAlone(t *testing.T) {
 		t.Fatalf("not deployed after pointing lss at the real folder: %v", err)
 	}
 }
+
+func TestImportThenRemoveKeepsOnlyBackup(t *testing.T) {
+	root, _, _ := setup(t)
+	d := newDevice(t, root, "d", ".claude", ".codex")
+	writeSkill(t, d.path(".claude", "skills", "handmade"), "handmade", "made by hand")
+	writeSkill(t, d.path(".agents", "skills", "handmade"), "handmade", "made by hand")
+	writeSkill(t, d.path(".agents", "skills", "keepme"), "keepme", "not named")
+	d.ok("init")
+
+	// removal is never done in bulk
+	if _, err := d.run("import", "--then-remove"); err == nil {
+		t.Fatal("--then-remove without a name must be refused")
+	}
+	// the interface lists what is unmanaged before anything is touched
+	c, err := (&App{}).open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, u := range unmanagedSkills(c) {
+		got[u.Skill] = len(u.Agents)
+	}
+	if len(got) != 2 || got["handmade"] == 0 || got["keepme"] == 0 {
+		t.Fatalf("unmanaged: %v", got)
+	}
+
+	out := d.ok("import", "--then-remove", "handmade")
+	if !strings.Contains(out, "Removed 2 skill folder(s)") {
+		t.Fatalf("then-remove:\n%s", out)
+	}
+	for _, p := range []string{".claude/skills/handmade", ".agents/skills/handmade"} {
+		if exists(d.path(p)) {
+			t.Fatalf("%s still in the agent folder", p)
+		}
+	}
+	if !exists(d.path(".agents", "skills", "keepme")) {
+		t.Fatal("a skill that was not named was touched")
+	}
+	if exists(filepath.Join(d.home, ".lss", "hub", "skills", "handmade")) {
+		t.Fatal("then-remove must not leave the skill in the hub")
+	}
+	baks, _ := filepath.Glob(filepath.Join(d.home, ".lss", "backups", "import-*", "*", "handmade"))
+	if len(baks) != 2 {
+		t.Fatalf("backups: %v", baks)
+	}
+}

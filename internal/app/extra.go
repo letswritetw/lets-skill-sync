@@ -97,9 +97,14 @@ func (a *App) cmdImport(args []string) error {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	dry := fs.Bool("dry-run", false, "only list what would be imported")
 	allowRisky := fs.Bool("allow-risky", false, "import skills with high-risk audit findings")
+	thenRemove := fs.Bool("then-remove", false, "move the named skills' originals to the backup and do not keep them in the hub")
 	only, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if *thenRemove && len(only) == 0 {
+		// removal is never done in bulk: the skills must be named
+		return fmt.Errorf("%w: lss import --then-remove <name...>", ErrUsage)
 	}
 	c, err := a.open()
 	if err != nil {
@@ -180,7 +185,10 @@ func (a *App) cmdImport(args []string) error {
 			continue
 		}
 		real, _ := filepath.EvalSymlinks(cd.dir)
-		if c.man.Skills[cd.name] == nil && !dirExists(c.hub.SkillPath(cd.name)) {
+		if *thenRemove {
+			// the skill never reaches the hub, so nothing is committed or
+			// pushed for it; the backup below is the only copy kept
+		} else if c.man.Skills[cd.name] == nil && !dirExists(c.hub.SkillPath(cd.name)) {
 			if err := a.checkSkill(cd.name, real, *allowRisky); err != nil {
 				a.printf("  skip      %v\n", err)
 				risky[cd.name] = true
@@ -214,6 +222,10 @@ func (a *App) cmdImport(args []string) error {
 	}
 	if *dry {
 		return nil
+	}
+	if *thenRemove {
+		a.printf("Removed %d skill folder(s) from the agents; originals backed up in %s\n", len(picked), backup)
+		return a.syncDevice(c, syncOpts{quiet: true})
 	}
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err

@@ -435,6 +435,63 @@ type uiState struct {
 	// Blocked lists skills an agent's folder already holds a copy of that
 	// lss did not put there, so lss leaves it alone.
 	Blocked []uiBlocked `json:"blocked,omitempty"`
+	// Unmanaged lists skill folders in the agents' folders that lss did not
+	// put there and the hub has no skill of the same name for.
+	Unmanaged []uiUnmanaged `json:"unmanaged,omitempty"`
+}
+
+type uiUnmanaged struct {
+	Skill  string   `json:"skill"`
+	Agents []string `json:"agents"`
+}
+
+// unmanagedSkills finds skills sitting in this device's agent folders that
+// lss does not manage and has no copy of (those it has a copy of are
+// reported by blockedSkills). It only reads.
+func unmanagedSkills(c *ctx) []uiUnmanaged {
+	plans, err := plan(c)
+	if err != nil {
+		return nil
+	}
+	hubAbs, err := filepath.Abs(c.hub.SkillsPath())
+	if err != nil {
+		return nil
+	}
+	var out []uiUnmanaged
+	at := map[string]int{}
+	for _, p := range plans {
+		ents, err := os.ReadDir(p.dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			src := filepath.Join(p.dir, e.Name())
+			if deploy.Managed(src, hubAbs) {
+				continue
+			}
+			real, err := filepath.EvalSymlinks(src)
+			if err != nil {
+				continue
+			}
+			if fi, err := os.Stat(filepath.Join(real, skill.FileName)); err != nil || fi.IsDir() {
+				continue
+			}
+			if c.man.Skills[e.Name()] != nil || dirExists(c.hub.SkillPath(e.Name())) {
+				continue
+			}
+			i, ok := at[e.Name()]
+			if !ok {
+				i = len(out)
+				at[e.Name()] = i
+				out = append(out, uiUnmanaged{Skill: e.Name()})
+			}
+			out[i].Agents = append(out[i].Agents, p.names...)
+		}
+	}
+	return out
 }
 
 type uiBlocked struct {
@@ -525,6 +582,7 @@ func buildState() *uiState {
 	st.LastSync = c.state.LastSync
 	st.Skills = skillsOf(c)
 	st.Blocked = blockedSkills(c)
+	st.Unmanaged = unmanagedSkills(c)
 	if ls, err := loadState(); err == nil && ls.Updates != nil {
 		st.UpdatesChecked = ls.Updates.CheckedAt
 		for i := range st.Skills {

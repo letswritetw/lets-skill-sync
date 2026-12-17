@@ -156,6 +156,7 @@ lss schedule on
 | `lss pin / unpin <名稱>` | 固定版本，`update` 會跳過 |
 | `lss new <名稱>` | 在 hub 建立新的 skill 範本 |
 | `lss import [--dry-run]` | 把 agent 資料夾裡還沒被管理的 skills 收進 hub（原檔備份到 `~/.lss/backups/`） |
+| `lss import --then-remove <名稱...>` | 把指定的、不是 lss 管的 skill 從 agent 資料夾移到 `~/.lss/backups/`，**不放進 hub**、不會推上 GitHub。一定要指名，不會批次處理 |
 | `lss remote [網址] [--replace]` | 看或修改同步用的 GitHub repo。空的 repo 會整份搬過去；同一份紀錄（例如 repo 改名）只換網址；已經有另一套 skills 時要加 `--replace`，這台的 hub 會先備份 |
 | `lss reattach [來源]` | 幫「來源不明」的 skill 找回來源（v0.3.3 以前安裝一整包中途失敗會留下這種 skill）。不給來源就到裝過的來源找 |
 | `lss audit [名稱...]` | 安全掃描（install、update、import 時也會自動執行） |

@@ -139,6 +139,25 @@ function keepOwn() {
   const names = blocked.value.map((b) => b.skill);
   run(["exclude", ...names], "這台保留自己的版本", `這台不再放 ${names.join("、")}，agent 資料夾裡原本的照舊`);
 }
+// skills in the agents' folders that lss does not manage and has no copy of
+const unmanaged = computed(() => state.value?.unmanaged ?? []);
+const agentsOf = (u: { agents: string[] }) => u.agents.map(agentLabel).join("、");
+async function adoptOne(name: string) {
+  const ok = await ask(
+    `收進 ${name}？`,
+    "會複製到 hub，原本的移到 ~/.lss/backups，之後跟其他 skill 一樣由 lss 同步到各電腦。如果它是 skillshare 等其他工具在管的，兩邊會互搶，請先不要收。",
+    "收進來",
+  );
+  if (ok !== null) run(["import", name], "收進 " + name, `已收進 ${name}，原本的備份在 ~/.lss/backups`);
+}
+async function dropOne(name: string) {
+  const ok = await ask(
+    `把 ${name} 從 agent 資料夾移走？`,
+    "不會放進 hub，也不會推上 GitHub，只是把各 agent 資料夾裡的 " + name + " 移到 ~/.lss/backups。要找回來的話，從備份資料夾搬回去即可。",
+    "移到備份",
+  );
+  if (ok !== null) run(["import", "--then-remove", name], "移走 " + name, `已把 ${name} 移到 ~/.lss/backups`);
+}
 const reattaching = ref(false);
 const reSrc = ref("");
 const reZip = ref<File | null>(null);
@@ -317,6 +336,20 @@ defineExpose({ openInstall, newSkill, select });
       <template #actions>
         <Button size="sm" variant="outline" :disabled="!!busy" @click="takeOver">改用 hub 的版本（原本的先備份）</Button>
         <Button size="sm" variant="soft" color="neutral" :disabled="!!busy" @click="keepOwn">這台不用，保留原本的</Button>
+      </template>
+    </Alert>
+    <Alert v-if="unmanaged.length" id="unmanaged" class="mb-4" color="info" variant="soft" :icon="Inbox" persistent
+      :title="`${unmanaged.length} 個 skill 不是 lss 管的：${unmanaged.map((u) => u.skill).join('、')}`"
+      description="它們在這台電腦的 agent 資料夾裡，hub 沒有。lss 不會動它們。可以一個一個「收進 hub」交給 lss 管，或「移到備份」把它從 agent 資料夾拿走（先備份，不會直接刪掉）。">
+      <template #actions>
+        <div class="flex flex-col gap-2">
+          <div v-for="u in unmanaged" :key="u.skill" class="flex flex-wrap items-center gap-2">
+            <span class="font-medium">{{ u.skill }}</span>
+            <span class="text-sm opacity-70">{{ agentsOf(u) }}</span>
+            <Button size="sm" variant="outline" :disabled="!!busy" @click="adoptOne(u.skill)">收進 hub</Button>
+            <Button size="sm" variant="soft" color="destructive" :disabled="!!busy" @click="dropOne(u.skill)">移到備份</Button>
+          </div>
+        </div>
       </template>
     </Alert>
     <Table caption="Skills 與這台電腦的 agents：實心點代表已放進那個 agent" class="reach-table" variant="surface"

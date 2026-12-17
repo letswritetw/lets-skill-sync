@@ -58,6 +58,8 @@ export interface State {
   devices: Device[];
   project?: { root: string; targets: string[]; skills: Skill[] };
   blocked?: { skill: string; agents: string[] }[];
+  // skill folders in the agents' folders that lss did not put there
+  unmanaged?: { skill: string; agents: string[] }[];
 }
 export interface Finding {
   severity: string;
