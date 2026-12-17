@@ -54,11 +54,6 @@ jobs:
           go-version-file: go.mod
       - run: scripts/build-release.sh v0.0.0-ci
       - run: LSS_DOWNLOAD_BASE="file://$PWD/dist" sh install.sh
-      - name: double-click installer (zip keeps the executable bit)
-        run: |
-          mkdir -p "$RUNNER_TEMP/dc" && unzip -q dist/install-lss-macos.zip -d "$RUNNER_TEMP/dc"
-          test -x "$RUNNER_TEMP/dc/install-lss-macos.command"
-          LSS_NO_LAUNCH=1 LSS_INSTALLER="$PWD/install.sh" LSS_DOWNLOAD_BASE="file://$PWD/dist" "$RUNNER_TEMP/dc/install-lss-macos.command"
       - name: smoke
         run: |
           export PATH="$HOME/.local/bin:$PATH"

@@ -54,15 +54,14 @@ hub/
 
 Windows 版裝在你自己的帳號底下，不需要系統管理員權限。Mac 版會要你輸入一次電腦密碼，因為要放到 `/usr/local/bin`。
 
-第一次打開時系統可能會擋，因為安裝檔沒有經過 Apple／Microsoft 的付費簽章：
+Mac 版（v0.3.8 起）有 Apple Developer ID 簽章並通過 Apple 公證，雙擊就能安裝，不會出現「無法驗證開發者」。
 
-- **Windows**：出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」。
-- **macOS**：出現「無法打開」時，到「系統設定 → 隱私權與安全性」往下捲，按「強制打開」，再雙擊一次。
+Windows 版還沒有簽章，第一次打開出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」。
 
 移除：Windows 到「設定 → 應用程式」移除 Let's Skills Sync；macOS 在終端機執行
 `sudo rm /usr/local/bin/lss && sudo rm -rf "/Applications/Let's Skills Sync.app" && sudo pkgutil --forget tw.letswrite.lss`。
 
-不想用安裝精靈的話，同一頁也有 `install-lss-windows.cmd` 和 `install-lss-macos.zip`（解壓後雙擊 `.command`），雙擊就會跑下面的一行指令。
+Windows 不想用安裝精靈的話，同一頁也有 `install-lss-windows.cmd`，雙擊就會跑下面的一行指令。Mac 請用 `lss-macos.pkg`。
 
 ### 方法二：貼一行指令
 
