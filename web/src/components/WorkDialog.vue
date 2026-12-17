@@ -6,18 +6,24 @@ import { Check, CircleAlert, Download, LoaderCircle, ShieldAlert, Upload, X } fr
 import Modal from "@/components/ui/Modal.vue";
 import Button from "@/components/ui/Button.vue";
 import Alert from "@/components/ui/Alert.vue";
-import { STEPS, installAnyway, pushNow, showLog, state, work } from "@/lss";
+import { STEPS, VERBS, installAnyway, pushNow, showLog, state, work } from "@/lss";
 
 const emit = defineEmits<{ open: [name: string] }>();
 
-const verb = computed(() => ({ install: "安裝", update: "更新", remove: "移除", reattach: "接回來源" })[work.kind]);
+const verb = computed(() => VERBS[work.kind]);
+// the word for taking a held-back skill in after all
+const anyway = computed(() => (work.kind === "reattach" ? "接回" : "安裝"));
 const title = computed(() => {
   if (work.phase === "working") return `正在${verb.value}`;
   if (work.phase === "failed") return work.kind === "reattach" ? "沒有接回來源" : `沒有${verb.value}完成`;
   if (work.phase === "partial")
-    return work.kind === "reattach" ? `接回 ${names.value.length} 個，${failed.value.length} 個沒有接回` : `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
+    return work.kind === "reattach"
+      ? `接回 ${names.value.length} 個，${failed.value.length} 個沒有接回`
+      : work.kind === "import"
+        ? `收進 ${names.value.length} 個，${failed.value.length} 個沒有收進`
+        : `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
   if (work.kind === "update" && !names.value.length) return "已經是最新版";
-  return { install: "安裝好了", update: "更新好了", remove: "移除了", reattach: "來源接回來了" }[work.kind];
+  return { install: "安裝好了", update: "更新好了", remove: "移除了", reattach: "來源接回來了", import: "收進 hub 了" }[work.kind];
 });
 const steps = computed(() =>
   work.zip ? STEPS[work.kind].map((s) => (s.step === "fetch" ? { ...s, label: "解開 zip" } : s)) : STEPS[work.kind],
@@ -98,7 +104,7 @@ function look(name: string) {
             </li>
           </ul>
           <div v-if="failed.length" class="work-failed">
-            <p class="work-failed-head">沒有裝的 {{ failed.length }} 個</p>
+            <p class="work-failed-head">沒有{{ work.kind === "import" ? "收進" : "裝" }}的 {{ failed.length }} 個</p>
             <ul>
               <li v-for="f in failed" :key="f.skill">
                 <b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span>
@@ -114,13 +120,13 @@ function look(name: string) {
           <div v-if="risky.length" class="work-anyway">
           <template v-if="!confirming">
             <span>確定可以信任的話，可以略過安全掃描安裝。</span>
-            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ work.kind === "reattach" ? "接回" : "安裝" }} {{ risky.length }} 個</Button>
+            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ anyway }} {{ risky.length }} 個</Button>
           </template>
           <template v-else>
             <span><b>再確認一次：</b>上面列出的指令，會在 agent 使用這些 skill 時照著執行。</span>
             <span class="flex gap-2">
               <Button size="sm" variant="outline" color="neutral" @click="confirming = false">先不要</Button>
-              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ work.kind === "reattach" ? "接回" : "安裝" }}</Button>
+              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ anyway }}</Button>
             </span>
           </template>
         </div>
@@ -159,13 +165,13 @@ function look(name: string) {
         <div v-if="risky.length" class="work-anyway">
           <template v-if="!confirming">
             <span>確定可以信任的話，可以略過安全掃描安裝。</span>
-            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ work.kind === "reattach" ? "接回" : "安裝" }} {{ risky.length }} 個</Button>
+            <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ anyway }} {{ risky.length }} 個</Button>
           </template>
           <template v-else>
             <span><b>再確認一次：</b>上面列出的指令，會在 agent 使用這些 skill 時照著執行。</span>
             <span class="flex gap-2">
               <Button size="sm" variant="outline" color="neutral" @click="confirming = false">先不要</Button>
-              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ work.kind === "reattach" ? "接回" : "安裝" }}</Button>
+              <Button size="sm" color="destructive" @click="installAnyway(risky.map((f) => f.skill))">我看過了，{{ anyway }}</Button>
             </span>
           </template>
         </div>
