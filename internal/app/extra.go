@@ -189,6 +189,7 @@ func (a *App) cmdImport(args []string) error {
 	}
 	var added []string
 	risky := map[string]bool{}
+	a.step("scan")
 	for _, cd := range picked {
 		if risky[cd.name] {
 			continue
@@ -241,9 +242,12 @@ func (a *App) cmdImport(args []string) error {
 		a.printf("Removed %d skill folder(s) from the agents; originals backed up in %s\n", len(picked), backup)
 		return a.syncDevice(c, syncOpts{quiet: true})
 	}
+	a.step("hub")
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return err
 	}
+	// the interface lists what went in, beside what was held back
+	a.note(func(r *report) { r.Installed = added })
 	if len(added) > 0 {
 		if err := a.save(c, "lss: import "+strings.Join(added, ", ")); err != nil {
 			return err
@@ -252,6 +256,7 @@ func (a *App) cmdImport(args []string) error {
 	if len(added) > 0 {
 		a.printf("Imported %d skill(s); originals backed up in %s\n", len(added), backup)
 	}
+	a.step("deploy")
 	if err := a.syncDevice(c, syncOpts{quiet: true}); err != nil {
 		return err
 	}

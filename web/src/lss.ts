@@ -248,13 +248,15 @@ export async function run(args: string[], label: string, done?: string): Promise
 // lss reports while it runs, then what changed and where it arrived.
 
 export type Step = "fetch" | "scan" | "hub" | "deploy";
-export type WorkKind = "install" | "update" | "remove" | "reattach";
+export type WorkKind = "install" | "update" | "remove" | "reattach" | "import";
 export const STEPS: Record<WorkKind, { step: Step; label: string }[]> = {
   install: [{ step: "fetch", label: "下載" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
   update: [{ step: "fetch", label: "下載新版" }, { step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
   remove: [{ step: "hub", label: "從 hub 移除" }, { step: "deploy", label: "從 agents 移除" }],
   reattach: [{ step: "fetch", label: "找來源" }, { step: "scan", label: "比對與掃描" }, { step: "hub", label: "記下來源" }, { step: "deploy", label: "放進 agents" }],
+  import: [{ step: "scan", label: "安全掃描" }, { step: "hub", label: "存進 hub" }, { step: "deploy", label: "放進 agents" }],
 };
+export const VERBS: Record<WorkKind, string> = { install: "安裝", update: "更新", remove: "移除", reattach: "接回來源", import: "收進" };
 export const work = reactive({
   open: false,
   kind: "install" as WorkKind,
@@ -289,7 +291,7 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
       await new Promise((ok) => setTimeout(ok, 250));
     }
   })();
-  const verb = { install: "安裝", update: "更新", remove: "移除", reattach: "接回來源" }[kind];
+  const verb = VERBS[kind];
   const o = await exec(args, verb + " " + subject);
   polling = false;
   clearInterval(tick);
@@ -317,6 +319,8 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
 export function installAnyway(names: string[]) {
   const { kind, args, subject, again } = work;
   if (kind === "reattach") return doWork(kind, [...args, "--allow-risky"], subject, { again: again ?? undefined });
+  // import names the skills to take in; the others are already in the hub
+  if (kind === "import") return doWork(kind, ["import", ...names, "--allow-risky"], names.join("、"));
   const base: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--skill") i++;

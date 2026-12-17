@@ -166,7 +166,7 @@ async function adoptOne(name: string) {
     "會複製到 hub，原本的移到 ~/.lss/backups，之後跟其他 skill 一樣由 lss 同步到各電腦。如果它是 skillshare 等其他工具在管的，兩邊會互搶，請先不要收。",
     "收進來",
   );
-  if (ok !== null) run(["import", name], "收進 " + name, `已收進 ${name}，原本的備份在 ~/.lss/backups`);
+  if (ok !== null) doWork("import", ["import", name], name);
 }
 // the whole list is long (dozens on a machine that used another tool), so it
 // stays folded until asked for
@@ -178,7 +178,7 @@ async function adoptAll() {
     `會複製到 hub，原本的移到 ~/.lss/backups，之後由 lss 同步到你所有的電腦。沒通過安全掃描的會自動略過並說明原因。如果它們是 skillshare 等其他工具在管的，兩邊會互搶，請先不要收。`,
     `全部收進來（${n} 個）`,
   );
-  if (ok !== null) run(["import"], `收進 ${n} 個 skill`, `已收進 ${n} 個 skill，原本的備份在 ~/.lss/backups`);
+  if (ok !== null) doWork("import", ["import"], `${n} 個 skill`);
 }
 async function dropOne(name: string) {
   const ok = await ask(
@@ -269,7 +269,7 @@ watch([() => work.open, fresh], () => {
   fresh.value = [];
   filter.value = "";
   for (const [repo, items] of groups.value) if (items.some((s) => names.includes(s.name)) && !isOpen(repo, items)) toggle(repo, items);
-  markLabel.value = work.kind === "install" ? "剛裝好" : "剛更新";
+  markLabel.value = { install: "剛裝好", import: "剛收進" }[work.kind as string] ?? "剛更新";
   marked.value = names;
   nextTick(() => document.querySelector(`[data-skill="${names[0]}"]`)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   window.setTimeout(() => (marked.value = []), 4000);
@@ -285,7 +285,7 @@ async function adopt() {
     "會把各 agent 資料夾裡不是 lss 管的 skill 搬進 hub，原本的移到 ~/.lss/backups。如果那些 skill 是 skillshare 等其他工具在管，請先不要這樣做，兩邊會互搶。",
     "收進來",
   );
-  if (ok !== null) run(["import"], "收進電腦裡現有的 skills", "已收進電腦裡現有的 skills");
+  if (ok !== null) doWork("import", ["import"], "電腦裡現有的 skills");
 }
 // Removing deletes from the hub, so every device loses the skill: the
 // question says so, and points at "這台不用" for this computer alone. The
