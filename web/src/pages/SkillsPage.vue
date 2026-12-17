@@ -168,6 +168,18 @@ async function adoptOne(name: string) {
   );
   if (ok !== null) run(["import", name], "收進 " + name, `已收進 ${name}，原本的備份在 ~/.lss/backups`);
 }
+// the whole list is long (dozens on a machine that used another tool), so it
+// stays folded until asked for
+const showUnmanaged = ref(false);
+async function adoptAll() {
+  const n = unmanaged.value.length;
+  const ok = await ask(
+    `把 ${n} 個 skill 全部收進 hub？`,
+    `會複製到 hub，原本的移到 ~/.lss/backups，之後由 lss 同步到你所有的電腦。沒通過安全掃描的會自動略過並說明原因。如果它們是 skillshare 等其他工具在管的，兩邊會互搶，請先不要收。`,
+    `全部收進來（${n} 個）`,
+  );
+  if (ok !== null) run(["import"], `收進 ${n} 個 skill`, `已收進 ${n} 個 skill，原本的備份在 ~/.lss/backups`);
+}
 async function dropOne(name: string) {
   const ok = await ask(
     `把 ${name} 從 agent 資料夾移走？`,
@@ -364,15 +376,21 @@ defineExpose({ openInstall, newSkill, select });
       </template>
     </Alert>
     <Alert v-if="unmanaged.length" id="unmanaged" class="mb-4" color="info" variant="soft" :icon="Inbox" persistent
-      :title="`${unmanaged.length} 個 skill 不是 lss 管的：${unmanaged.map((u) => u.skill).join('、')}`"
-      description="它們在這台電腦的 agent 資料夾裡，hub 沒有。lss 不會動它們。可以一個一個「收進 hub」交給 lss 管，或「移到備份」把它從 agent 資料夾拿走（先備份，不會直接刪掉）。">
+      :title="`${unmanaged.length} 個 skill 不是 lss 管的`"
+      description="它們在這台電腦的 agent 資料夾裡，hub 沒有，lss 不會動它們。可以一次全部收進 hub 交給 lss 管（原本的先備份），也可以展開清單，一個一個「收進 hub」或「移到備份」。">
       <template #actions>
-        <div class="flex flex-col gap-2">
-          <div v-for="u in unmanaged" :key="u.skill" class="flex flex-wrap items-center gap-2">
-            <span class="font-medium">{{ u.skill }}</span>
-            <span class="text-sm opacity-70">{{ agentsOf(u) }}</span>
-            <Button size="sm" variant="outline" :disabled="!!busy" @click="adoptOne(u.skill)">收進 hub</Button>
-            <Button size="sm" variant="soft" color="destructive" :disabled="!!busy" @click="dropOne(u.skill)">移到備份</Button>
+        <div class="flex w-full flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <Button size="sm" :prefix-icon="Inbox" :disabled="!!busy" @click="adoptAll">全部收進 hub（{{ unmanaged.length }} 個）</Button>
+            <Button size="sm" variant="soft" color="neutral" :disabled="!!busy" @click="showUnmanaged = !showUnmanaged">{{ showUnmanaged ? "收起清單" : "展開清單" }}</Button>
+          </div>
+          <div v-if="showUnmanaged" class="flex flex-col gap-2">
+            <div v-for="u in unmanaged" :key="u.skill" class="flex flex-wrap items-center gap-2">
+              <span class="font-medium">{{ u.skill }}</span>
+              <span class="text-sm opacity-70">{{ agentsOf(u) }}</span>
+              <Button size="sm" variant="outline" :disabled="!!busy" @click="adoptOne(u.skill)">收進 hub</Button>
+              <Button size="sm" variant="soft" color="destructive" :disabled="!!busy" @click="dropOne(u.skill)">移到備份</Button>
+            </div>
           </div>
         </div>
       </template>
