@@ -133,7 +133,20 @@ var claudeCLI = func() (string, error) {
 	if p := os.Getenv("LSS_CLAUDE"); p != "" {
 		return p, nil
 	}
-	return exec.LookPath("claude")
+	if p, err := exec.LookPath("claude"); err == nil {
+		return p, nil
+	}
+	// The native installer puts claude in ~/.local/bin, which a fresh
+	// install may not have on PATH yet (Windows: until a new terminal).
+	if uh, err := paths.UserHome(); err == nil {
+		for _, n := range []string{"claude.exe", "claude"} {
+			p := filepath.Join(uh, ".local", "bin", n)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				return p, nil
+			}
+		}
+	}
+	return "", exec.ErrNotFound
 }
 
 func (a *App) cmdClaudePlugin(args []string) error {
