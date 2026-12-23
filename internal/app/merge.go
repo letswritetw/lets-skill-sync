@@ -8,7 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/letswritetw/lets-skill-sync/internal/gitx"
 	"github.com/letswritetw/lets-skill-sync/internal/hub"
@@ -131,13 +132,18 @@ func settleSkill(dir, base, upstream, name string, conflicts []string) (bool, er
 	if old == nil {
 		old = &hub.SkillInfo{}
 	}
-	targets, ok := merge3(old.Targets, ours.Targets, theirs.Targets, slices.Equal[[]string])
-	if !ok {
+	// settings: the side that changed one wins
+	targets, pinned := ours.Targets, ours.Pinned
+	if slices.Equal(targets, old.Targets) {
+		targets = theirs.Targets
+	} else if !slices.Equal(targets, theirs.Targets) && !slices.Equal(theirs.Targets, old.Targets) {
 		return false, nil
 	}
-	pinned, _ := merge3(old.Pinned, ours.Pinned, theirs.Pinned, func(a, b bool) bool { return a == b })
+	if pinned == old.Pinned {
+		pinned = theirs.Pinned
+	}
 
-	useOurs := laterTime(ours.UpdatedAt, theirs.UpdatedAt)
+	useOurs := ours.UpdatedAt > theirs.UpdatedAt // both UTC RFC 3339, see now()
 	if !old.Pinned && ours.Pinned != theirs.Pinned {
 		useOurs = ours.Pinned // a new pin means: stay at this version
 	}
@@ -161,7 +167,7 @@ func settleSkill(dir, base, upstream, name string, conflicts []string) (bool, er
 	} else if len(conflicts) > 1 {
 		return false, nil // same version, different files: edited by hand
 	}
-	b, err := hub.EncodeInfo(&info)
+	b, err := yaml.Marshal(&info)
 	if err != nil {
 		return false, err
 	}
@@ -205,40 +211,18 @@ func infoAt(dir, rev, file string) *hub.SkillInfo {
 	if err != nil {
 		return nil
 	}
-	info, err := hub.DecodeInfo([]byte(out))
-	if err != nil {
+	info := &hub.SkillInfo{}
+	if yaml.Unmarshal([]byte(out), info) != nil {
 		return nil
 	}
 	return info
 }
 
-// merge3 merges one setting; ok is false when both sides changed it
-// differently.
-func merge3[T any](base, ours, theirs T, eq func(a, b T) bool) (v T, ok bool) {
-	switch {
-	case eq(ours, theirs), eq(theirs, base):
-		return ours, true
-	case eq(ours, base):
-		return theirs, true
-	}
-	return ours, false
-}
-
-func laterTime(a, b string) bool {
-	ta, erra := time.Parse(time.RFC3339, a)
-	tb, errb := time.Parse(time.RFC3339, b)
-	if erra != nil || errb != nil {
-		return erra == nil
-	}
-	return ta.After(tb)
-}
-
 // conflict is one skill both devices changed, for the user to choose from.
 type conflict struct {
-	Skill  string   `json:"skill"`
-	Files  []string `json:"files"`
-	Mine   version  `json:"mine"`
-	Theirs version  `json:"theirs"`
+	Skill  string  `json:"skill"`
+	Mine   version `json:"mine"`
+	Theirs version `json:"theirs"`
 	// Diff goes from GitHub's version (-) to this device's (+).
 	Diff string `json:"diff,omitempty"`
 }
@@ -256,18 +240,14 @@ const maxDiff = 20000
 // the skills in it so the interface can offer the choice.
 func (a *App) conflictError(c *ctx, upstream string, files []string) error {
 	dir := c.hub.Dir
-	bySkill := map[string][]string{}
 	var names, other []string
 	for _, f := range files {
 		n := skillOfPath(f)
 		if n == "" {
 			other = append(other, f)
-			continue
-		}
-		if bySkill[n] == nil {
+		} else if !slices.Contains(names, n) {
 			names = append(names, n)
 		}
-		bySkill[n] = append(bySkill[n], f)
 	}
 	sort.Strings(names)
 	head := "another device changed the same files; your hub was left unchanged:\n  " + strings.Join(files, "\n  ") + "\n"
@@ -280,7 +260,7 @@ func (a *App) conflictError(c *ctx, upstream string, files []string) error {
 	var cs []conflict
 	for _, n := range names {
 		skillDir, src := hub.SkillsDir+"/"+n, hub.SourcesDir+"/"+n+".yaml"
-		cf := conflict{Skill: n, Files: bySkill[n], Mine: versionAt(c, "HEAD", skillDir, src), Theirs: versionAt(c, upstream, skillDir, src)}
+		cf := conflict{Skill: n, Mine: versionAt(c, "HEAD", skillDir, src), Theirs: versionAt(c, upstream, skillDir, src)}
 		for _, p := range []string{skillDir, src} {
 			// the source record alone only matters when the files are the same
 			if cf.Diff, _ = gitx.Run(dir, "diff", upstream, "HEAD", "--", p); cf.Diff != "" {

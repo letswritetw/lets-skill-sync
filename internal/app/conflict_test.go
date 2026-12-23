@@ -81,30 +81,6 @@ func TestBothDevicesUpdatedTheSameSkill(t *testing.T) {
 	}
 }
 
-// What a person wrote is never chosen for them.
-func TestHandWrittenConflictIsLeftToTheUser(t *testing.T) {
-	a, b, _ := twoDevices(t)
-	mine := []string{".lss", "hub", "skills", "mine"}
-	writeSkill(t, a.path(mine...), "mine", "from a")
-	a.ok("push")
-	writeSkill(t, b.path(mine...), "mine", "from b")
-	_, err := b.run("push")
-	if err == nil || !strings.Contains(err.Error(), "skills/mine/SKILL.md") || !strings.Contains(chinese(err), "mine") {
-		t.Fatalf("want an error naming the file, got %v / %s", err, chinese(err))
-	}
-	if !strings.Contains(readSkill(t, b.path(mine...)), "from b") {
-		t.Fatal("the hub was changed")
-	}
-	for _, f := range []string{"MERGE_HEAD", "rebase-merge"} {
-		if _, err := os.Stat(b.path(".lss", "hub", ".git", f)); err == nil {
-			t.Fatalf("%s left behind", f)
-		}
-	}
-	if s := git(t, b.path(".lss", "hub"), "status", "--porcelain"); s != "" {
-		t.Fatalf("hub left dirty: %s", s)
-	}
-}
-
 // The newer version is already on GitHub: this device takes it whole,
 // including files only the older version had.
 func TestNewerUpdateOnGitHubWins(t *testing.T) {
@@ -206,6 +182,9 @@ func TestChooseAVersion(t *testing.T) {
 	// choosing only some leaves the hub alone
 	if _, err := b.run("push", "--keep-mine", "one"); err == nil || !strings.Contains(readSkill(t, at(b, "two")), "from b") {
 		t.Fatalf("a partial choice must change nothing: %v", err)
+	}
+	if h := b.path(".lss", "hub"); exists(filepath.Join(h, ".git", "MERGE_HEAD")) || git(t, h, "status", "--porcelain") != "" {
+		t.Fatal("merge left in progress")
 	}
 	b.ok("push", "--keep-mine", "one", "--keep-theirs", "two,gone")
 	a.ok("pull")

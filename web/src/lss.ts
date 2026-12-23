@@ -156,7 +156,6 @@ export interface Version {
 }
 export interface Conflict {
   skill: string;
-  files: string[];
   mine: Version;
   theirs: Version;
   diff?: string; // from GitHub's version (-) to this computer's (+)
@@ -265,7 +264,7 @@ export const clash = reactive({
   open: false,
   list: [] as Conflict[],
   pick: {} as Record<string, "mine" | "theirs">,
-  args: [] as string[],
+  cmd: "",
   label: "",
   done: undefined as string | undefined,
 });
@@ -273,20 +272,16 @@ export const clash = reactive({
 function offerChoice(o: Outcome, args: string[], label: string, done?: string): boolean {
   const list = o.report?.conflicts;
   if (o.ok || !list?.length) return false;
-  // picks made before a newer conflict turned up are kept
-  const pick = Object.fromEntries(Object.entries(clash.pick).filter(([n]) => list.some((c) => c.skill === n)));
-  Object.assign(clash, { open: true, list, pick, args: args.slice(0, 1), label, done });
+  // a retry that meets a new conflict keeps the picks already made
+  if (args.length === 1) clash.pick = {};
+  Object.assign(clash, { open: true, list, cmd: args[0], label, done });
   return true;
 }
 
 export async function settle() {
-  const names = (side: "mine" | "theirs") => clash.list.filter((c) => clash.pick[c.skill] === side).map((c) => c.skill).join(",");
-  const args = [...clash.args];
-  if (names("mine")) args.push("--keep-mine", names("mine"));
-  if (names("theirs")) args.push("--keep-theirs", names("theirs"));
+  const names = (side: string) => Object.keys(clash.pick).filter((n) => clash.pick[n] === side).join(",");
   clash.open = false;
-  await run(args, clash.label, clash.done);
-  if (!clash.open) clash.pick = {};
+  await run([clash.cmd, "--keep-mine", names("mine"), "--keep-theirs", names("theirs")], clash.label, clash.done);
 }
 
 // ---- work dialog ----

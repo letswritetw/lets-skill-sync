@@ -6,18 +6,14 @@ import { Check, Cloud, Laptop } from "@lucide/vue";
 import Modal from "@/components/ui/Modal.vue";
 import Button from "@/components/ui/Button.vue";
 import CodeBlock from "@/components/ui/CodeBlock.vue";
-import { busy, clash, settle, showLog, when, type Version } from "@/lss";
+import { busy, clash, settle, when, type Version } from "@/lss";
 
 const left = computed(() => clash.list.filter((c) => !clash.pick[c.skill]).length);
-const verb = computed(() => (clash.args[0] === "pull" ? "拉取" : "推送"));
+const verb = computed(() => (clash.cmd === "pull" ? "拉取" : "推送"));
 
 function about(v: Version) {
   const who = [v.device, v.when && when(v.when)].filter(Boolean).join("，");
   return v.removed ? `已移除${who ? `（${who}）` : ""}` : who || "沒有修改紀錄";
-}
-function log() {
-  clash.open = false;
-  showLog();
 }
 </script>
 
@@ -46,7 +42,6 @@ function log() {
       </li>
     </ul>
     <template #footer>
-      <Button variant="outline" color="neutral" @click="log">完整訊息</Button>
       <Button :disabled="!!left || !!busy" @click="settle">{{ left ? `還有 ${left} 個沒選` : `套用並${verb}` }}</Button>
     </template>
   </Modal>
