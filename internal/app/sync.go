@@ -246,8 +246,9 @@ func (a *App) pushHub(c *ctx, first bool) error {
 	return nil
 }
 
-// integrate brings in remote commits with a rebase. On a conflict the
-// rebase is aborted and the hub is left exactly as it was.
+// integrate brings in remote commits with a rebase. When that conflicts it
+// tries a merge that settles updates of the same skill (see mergeUpdates);
+// otherwise the hub is left exactly as it was.
 func (a *App) integrate(c *ctx) error {
 	dir := c.hub.Dir
 	if _, err := gitx.Run(dir, "fetch", "--quiet", "origin"); err != nil {
@@ -272,10 +273,15 @@ func (a *App) integrate(c *ctx) error {
 	}
 	if _, err := gitx.Run(dir, "rebase", "--autostash", upstream); err != nil {
 		gitx.Run(dir, "rebase", "--abort")
-		return fmt.Errorf("another device changed the same files; your hub was left unchanged.\n"+
-			"Resolve it by hand in %s (git pull --rebase, fix, git rebase --continue), then run lss push.\n\n%v", dir, err)
+		files, merr := a.mergeUpdates(c, upstream)
+		if merr != nil {
+			return fmt.Errorf("could not combine this hub with GitHub; your hub was left unchanged.\n\n%w\n\n%v", merr, err)
+		}
+		if len(files) > 0 {
+			return conflictError(dir, upstream, files)
+		}
 	}
-	// reload: the rebase may have changed sources/ and the device file
+	// reload: this may have changed sources/ and the device file
 	m, err := c.hub.LoadManifest()
 	if err != nil {
 		return err

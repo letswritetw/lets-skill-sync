@@ -221,6 +221,7 @@ git add .lss .claude/skills .github/skills && git commit -m "Add project skills"
 - 安裝與 `doctor` 會檢查 **Windows 不允許的檔名**（`<>:"|?*`、`CON`/`AUX` 等保留名、結尾的點或空白）與只差大小寫的檔名。
 - hub 設定 `core.autocrlf=false` 並寫入 `.gitattributes`（`* text=auto eol=lf`），同一個 skill 在每台電腦的內容位元組都一樣。
 - **只動自己管理的東西**：symlink/junction 指向 hub、或複製的資料夾內有 `.lss-managed` 標記，才會被更新或刪除。你手動放在 `~/.claude/skills` 的 skill 永遠不會被覆蓋；同名衝突時會略過，`--force` 才會先備份到 `~/.lss/backups/` 再取代。
+- **兩台電腦更新了同一個 skill** 時，推送或拉取會自動合併，採用較晚更新的那一版（有一台剛固定版本就用固定的那版）；兩邊的紀錄都留在 git 歷史裡。手動改過的內容不會自動取捨，會列出衝突的檔案讓你決定。
 - 複製模式用內容雜湊判斷是否需要更新（忽略 CRLF 差異）。
 
 ## 開發
