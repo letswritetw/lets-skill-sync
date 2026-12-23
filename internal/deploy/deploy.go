@@ -60,7 +60,7 @@ func (e *LinkedFolderError) Error() string {
 
 // CheckFolder returns a *LinkedFolderError if dir is a symlink or junction.
 func CheckFolder(dir string) error {
-	if t, ok := linkTarget(dir); ok {
+	if t, ok := fsutil.LinkTarget(dir); ok {
 		return &LinkedFolderError{Dir: dir, Target: t}
 	}
 	return nil
@@ -152,7 +152,7 @@ func place(src, dst, name, hubAbs string, opt Options) (Action, error) {
 	}
 
 	if exists {
-		lt, isLink := linkTarget(dst)
+		lt, isLink := fsutil.LinkTarget(dst)
 		switch {
 		case isLink && opt.Mode != "copy" && samePath(lt, src):
 			return Action{Skill: name, Kind: "unchanged"}, nil
@@ -231,36 +231,16 @@ func writeCopy(src, dst, hash string) error {
 // Managed reports whether p was created by lss: a link into hubSkills, or a
 // folder carrying the marker file.
 func Managed(p, hubSkills string) bool {
-	if lt, ok := linkTarget(p); ok {
+	if lt, ok := fsutil.LinkTarget(p); ok {
 		return within(lt, hubSkills)
 	}
 	_, err := os.Stat(filepath.Join(p, Marker))
 	return err == nil
 }
 
-// linkTarget returns where p points if it is a symlink or junction.
-func linkTarget(p string) (string, bool) {
-	fi, err := os.Lstat(p)
-	if err != nil {
-		return "", false
-	}
-	if fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
-		return "", false
-	}
-	t, err := os.Readlink(p)
-	if err != nil {
-		return "", false
-	}
-	t = strings.TrimPrefix(t, `\??\`) // raw junction form on Windows
-	if !filepath.IsAbs(t) {
-		t = filepath.Join(filepath.Dir(p), t)
-	}
-	return filepath.Clean(t), true
-}
-
 // removeEntry deletes a link (never following it) or a folder.
 func removeEntry(p string) error {
-	if _, ok := linkTarget(p); ok {
+	if _, ok := fsutil.LinkTarget(p); ok {
 		return os.Remove(p)
 	}
 	return os.RemoveAll(p)

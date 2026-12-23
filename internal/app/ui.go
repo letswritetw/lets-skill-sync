@@ -473,7 +473,7 @@ func unmanagedSkills(c *ctx) []uiUnmanaged {
 			if deploy.Managed(src, hubAbs) {
 				continue
 			}
-			real, err := filepath.EvalSymlinks(src)
+			real, err := fsutil.RealPath(src)
 			if err != nil {
 				continue
 			}
@@ -526,7 +526,7 @@ func blockedSkills(c *ctx) []uiBlocked {
 				i = len(out)
 				at[n] = i
 				out = append(out, uiBlocked{Skill: n})
-				if real, err := filepath.EvalSymlinks(dst); err == nil {
+				if real, err := fsutil.RealPath(dst); err == nil {
 					// a = the agent's copy, b = the hub's
 					if d, err := fsutil.DiffDirs(real, c.hub.SkillPath(n), hubSkip); err == nil && !d.Empty() {
 						out[i].Diff = &d

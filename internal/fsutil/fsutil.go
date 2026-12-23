@@ -14,8 +14,12 @@ import (
 
 // CopyDir copies src into dst (dst must not exist). Entries whose base name
 // is in skip are left out. Symlinks inside src are copied as the files they
-// point to, so the copy works on every OS.
+// point to, so the copy works on every OS. src itself may be a link.
 func CopyDir(src, dst string, skip map[string]bool) error {
+	src, err := RealPath(src)
+	if err != nil {
+		return err
+	}
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
