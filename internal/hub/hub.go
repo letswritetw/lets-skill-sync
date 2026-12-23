@@ -275,6 +275,15 @@ func (h Hub) SkillNames() ([]string, error) {
 	return out, nil
 }
 
+// DecodeInfo parses the contents of a sources/<name>.yaml.
+func DecodeInfo(b []byte) (*SkillInfo, error) {
+	info := &SkillInfo{}
+	return info, yaml.Unmarshal(b, info)
+}
+
+// EncodeInfo is the reverse of DecodeInfo, as SaveManifest writes it.
+func EncodeInfo(info *SkillInfo) ([]byte, error) { return yaml.Marshal(info) }
+
 func readYAML(p string, v any) error {
 	b, err := os.ReadFile(p)
 	if err != nil {
