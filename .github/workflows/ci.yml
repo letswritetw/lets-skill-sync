@@ -108,7 +108,9 @@ jobs:
           & $exe schedule off; if ($LASTEXITCODE) { exit 1 }
 
   package-macos:
-    runs-on: macos-latest
+    # Intel: the arm64 runners can be out of capacity for hours. The build is
+    # universal either way.
+    runs-on: macos-26-intel
     # Signs and notarizes like a release when the Developer ID secrets are
     # available (not for pull requests from forks).
     env:

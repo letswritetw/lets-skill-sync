@@ -48,7 +48,9 @@ jobs:
   pkg:
     needs: build
     if: needs.build.outputs.skip == 'false'
-    runs-on: macos-latest
+    # Intel: the arm64 runners can be out of capacity for hours. The build is
+    # universal either way.
+    runs-on: macos-26-intel
     # With the Developer ID secrets set, the programs and the installer are
     # signed and notarized by Apple; without them they are built unsigned.
     env:
