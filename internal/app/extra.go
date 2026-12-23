@@ -137,7 +137,7 @@ func (a *App) cmdImport(args []string) error {
 			if strings.HasPrefix(e.Name(), ".") || deploy.Managed(src, hubAbs) {
 				continue
 			}
-			real, err := filepath.EvalSymlinks(src)
+			real, err := fsutil.RealPath(src)
 			if err != nil {
 				continue
 			}
@@ -198,7 +198,7 @@ func (a *App) cmdImport(args []string) error {
 		if *dry {
 			continue
 		}
-		real, _ := filepath.EvalSymlinks(cd.dir)
+		real, _ := fsutil.RealPath(cd.dir)
 		if *thenRemove {
 			// the skill never reaches the hub, so nothing is committed or
 			// pushed for it; the backup below is the only copy kept
