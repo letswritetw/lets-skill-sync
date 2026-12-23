@@ -14,6 +14,7 @@ import CodeBlock from "@/components/ui/CodeBlock.vue";
 import CommandMenu from "@/components/ui/CommandMenu.vue";
 import ToastViewport from "@/components/ui/ToastViewport.vue";
 import WorkDialog from "@/components/WorkDialog.vue";
+import ConflictDialog from "@/components/ConflictDialog.vue";
 import Kbd from "@/components/ui/Kbd.vue";
 import Spinner from "@/components/ui/Spinner.vue";
 import type { CommandGroup, CommandItem } from "@/components/ui/command";
@@ -174,6 +175,7 @@ const openNotes = (v: string) => window.open(`https://github.com/letswritetw/let
     </Modal>
 
     <WorkDialog @open="(n) => { page = 'skills'; skills?.select(n); }" />
+    <ConflictDialog />
     <ToastViewport v-model="toasts" label="通知" />
   </BalsaThemeProvider>
 </template>

@@ -199,7 +199,11 @@ func (a *App) syncDevice(c *ctx, o syncOpts) error {
 func (a *App) cmdPush(args []string) error {
 	fs := flag.NewFlagSet("push", flag.ContinueOnError)
 	msg := fs.String("m", "", "commit message")
+	keep := keepFlags(fs)
 	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	if err := keep(a); err != nil {
 		return err
 	}
 	c, err := a.open()
@@ -278,7 +282,7 @@ func (a *App) integrate(c *ctx) error {
 			return fmt.Errorf("could not combine this hub with GitHub; your hub was left unchanged.\n\n%w\n\n%v", merr, err)
 		}
 		if len(files) > 0 {
-			return conflictError(dir, upstream, files)
+			return a.conflictError(c, upstream, files)
 		}
 	}
 	// reload: this may have changed sources/ and the device file
@@ -296,7 +300,11 @@ func (a *App) integrate(c *ctx) error {
 func (a *App) cmdPull(args []string) error {
 	fs := flag.NewFlagSet("pull", flag.ContinueOnError)
 	noSync := fs.Bool("no-sync", false, "only update the hub, do not deploy")
+	keep := keepFlags(fs)
 	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	if err := keep(a); err != nil {
 		return err
 	}
 	c, err := a.open()

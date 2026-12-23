@@ -36,6 +36,9 @@ type App struct {
 	// progress, when set (by the interface), hears which step a long
 	// command is on: fetch, scan, hub, deploy.
 	progress func(step string)
+	// keep says which side of a conflict the user picked, by skill: "mine"
+	// (this device) or "theirs" (GitHub). Set by push and pull.
+	keep map[string]string
 }
 
 // step tells the interface what the command is doing now.
@@ -175,6 +178,7 @@ Agents on this device
 
 Devices (GitHub)
   lss push [-m msg]                                    commit and push the hub
+           [--keep-mine a,b] [--keep-theirs c]         settle a conflict: this device's or GitHub's version
   lss pull                                             pull the hub and sync
   lss status                                           hub vs GitHub, and what sync would change
   lss devices                                          list registered devices

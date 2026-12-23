@@ -148,6 +148,19 @@ export interface Choice {
   name: string;
   description?: string;
 }
+// Conflict is a skill two computers changed: the user picks a version.
+export interface Version {
+  device?: string;
+  when?: string;
+  removed?: boolean;
+}
+export interface Conflict {
+  skill: string;
+  files: string[];
+  mine: Version;
+  theirs: Version;
+  diff?: string; // from GitHub's version (-) to this computer's (+)
+}
 export interface Report {
   installed?: string[];
   updated?: string[];
@@ -160,6 +173,7 @@ export interface Report {
   installer?: boolean;
   remote?: "moved" | "renamed" | "conflict" | "replaced";
   backup?: string;
+  conflicts?: Conflict[];
   deployed?: { agents: string[]; dir: string; skills: string[]; changed?: string[]; skipped?: { skill: string; why: string }[]; error?: string }[];
 }
 interface RunResult {
@@ -235,12 +249,44 @@ export async function run(args: string[], label: string, done?: string): Promise
   const o = await exec(args, label);
   if (!o) return null;
   if (o.choices) return o.choices;
+  if (offerChoice(o, args, label, done)) return null;
   if (!o.ok || READS.has(args.join(" "))) {
     log.open = true;
     return null;
   }
   toast(done || "完成：" + label, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
   return null;
+}
+
+// ---- conflicts ----
+// When a push or pull stops because two computers changed the same skill, the
+// user picks a version of each and the same command runs again with the choice.
+export const clash = reactive({
+  open: false,
+  list: [] as Conflict[],
+  pick: {} as Record<string, "mine" | "theirs">,
+  args: [] as string[],
+  label: "",
+  done: undefined as string | undefined,
+});
+
+function offerChoice(o: Outcome, args: string[], label: string, done?: string): boolean {
+  const list = o.report?.conflicts;
+  if (o.ok || !list?.length) return false;
+  // picks made before a newer conflict turned up are kept
+  const pick = Object.fromEntries(Object.entries(clash.pick).filter(([n]) => list.some((c) => c.skill === n)));
+  Object.assign(clash, { open: true, list, pick, args: args.slice(0, 1), label, done });
+  return true;
+}
+
+export async function settle() {
+  const names = (side: "mine" | "theirs") => clash.list.filter((c) => clash.pick[c.skill] === side).map((c) => c.skill).join(",");
+  const args = [...clash.args];
+  if (names("mine")) args.push("--keep-mine", names("mine"));
+  if (names("theirs")) args.push("--keep-theirs", names("theirs"));
+  clash.open = false;
+  await run(args, clash.label, clash.done);
+  if (!clash.open) clash.pick = {};
 }
 
 // ---- work dialog ----
@@ -348,6 +394,7 @@ export async function pushNow() {
   const o = await exec(["push"], "推送");
   work.pushing = false;
   work.pushed = o?.ok ? "ok" : "failed";
+  if (o && offerChoice(o, ["push"], "推送到 GitHub", "已推送到 GitHub")) work.open = false;
 }
 
 // shortSource turns what the user pasted into something readable in one line.

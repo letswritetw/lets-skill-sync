@@ -82,10 +82,12 @@ type report struct {
 	Removed    []string `json:"removed,omitempty"`
 	Reattached []string `json:"reattached,omitempty"`
 	// Remote says what lss remote did: moved, renamed, conflict or replaced
-	Remote    string      `json:"remote,omitempty"`
-	Backup    string      `json:"backup,omitempty"` // where a replaced hub was kept
-	Failed    []failure   `json:"failed,omitempty"` // skills an install left out, and why
-	Synced    bool        `json:"synced"`           // a sync ran (it may have had nothing to do)
+	Remote string    `json:"remote,omitempty"`
+	Backup string    `json:"backup,omitempty"` // where a replaced hub was kept
+	Failed []failure `json:"failed,omitempty"` // skills an install left out, and why
+	// Conflicts are the skills only the user can choose a version of
+	Conflicts []conflict  `json:"conflicts,omitempty"`
+	Synced    bool        `json:"synced"` // a sync ran (it may have had nothing to do)
 	NoAgents  bool        `json:"no_agents,omitempty"`
 	Deployed  []deployed  `json:"deployed,omitempty"`
 	Latest    *latestInfo `json:"latest,omitempty"`    // self-update: newest release

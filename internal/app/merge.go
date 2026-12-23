@@ -1,6 +1,7 @@
 package app
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -59,14 +60,28 @@ func (a *App) mergeUpdates(c *ctx, upstream string) (unresolved []string, err er
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	var settled, chosen []string
 	for _, n := range names {
+		if side := a.keep[n]; side != "" {
+			rev := upstream
+			if side == "mine" {
+				rev = "HEAD"
+			}
+			if err := takeSide(dir, rev, hub.SkillsDir+"/"+n, hub.SourcesDir+"/"+n+".yaml"); err != nil {
+				return nil, err
+			}
+			chosen = append(chosen, n)
+			continue
+		}
 		ok, err := settleSkill(dir, base, upstream, n, bySkill[n])
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
 			unresolved = append(unresolved, bySkill[n]...)
+			continue
 		}
+		settled = append(settled, n)
 	}
 	if len(unresolved) > 0 {
 		sort.Strings(unresolved)
@@ -76,8 +91,11 @@ func (a *App) mergeUpdates(c *ctx, upstream string) (unresolved []string, err er
 		return nil, err
 	}
 	done = true
-	if len(names) > 0 {
-		a.printf("Also updated on another device, merged automatically: %s\n", strings.Join(names, ", "))
+	if len(settled) > 0 {
+		a.printf("Also updated on another device, merged automatically: %s\n", strings.Join(settled, ", "))
+	}
+	for _, n := range chosen {
+		a.printf("Kept %s version of %s\n", map[string]string{"mine": "this device's", "theirs": "GitHub's"}[a.keep[n]], n)
 	}
 	return nil, nil
 }
@@ -137,10 +155,7 @@ func settleSkill(dir, base, upstream, name string, conflicts []string) (bool, er
 		if _, err := gitx.Run(dir, "rev-parse", "--verify", "--quiet", side+":"+files); err != nil {
 			return false, nil
 		}
-		if _, err := gitx.Run(dir, "rm", "-rfq", "--ignore-unmatch", "--", files); err != nil {
-			return false, err
-		}
-		if _, err := gitx.Run(dir, "checkout", side, "--", files); err != nil {
+		if err := takeSide(dir, side, files); err != nil {
 			return false, err
 		}
 	} else if len(conflicts) > 1 {
@@ -155,6 +170,22 @@ func settleSkill(dir, base, upstream, name string, conflicts []string) (bool, er
 	}
 	_, err = gitx.Run(dir, "add", "--", srcFile)
 	return err == nil, err
+}
+
+// takeSide makes paths exactly what they are in rev, during a merge.
+func takeSide(dir, rev string, paths ...string) error {
+	for _, p := range paths {
+		if _, err := gitx.Run(dir, "rm", "-rfq", "--ignore-unmatch", "--", p); err != nil {
+			return err
+		}
+		if _, err := gitx.Run(dir, "rev-parse", "--verify", "--quiet", rev+":"+p); err != nil {
+			continue // removed on that side
+		}
+		if _, err := gitx.Run(dir, "checkout", rev, "--", p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // editedByHand reports whether side's latest change to a skill's files since
@@ -202,21 +233,106 @@ func laterTime(a, b string) bool {
 	return ta.After(tb)
 }
 
-// conflictError explains a conflict only a person can settle.
-func conflictError(dir, upstream string, files []string) error {
-	var what []string
+// conflict is one skill both devices changed, for the user to choose from.
+type conflict struct {
+	Skill  string   `json:"skill"`
+	Files  []string `json:"files"`
+	Mine   version  `json:"mine"`
+	Theirs version  `json:"theirs"`
+	// Diff goes from GitHub's version (-) to this device's (+).
+	Diff string `json:"diff,omitempty"`
+}
+
+// version is one side of a conflict.
+type version struct {
+	Device  string `json:"device,omitempty"` // who changed it last
+	When    string `json:"when,omitempty"`
+	Removed bool   `json:"removed,omitempty"`
+}
+
+const maxDiff = 20000
+
+// conflictError explains a conflict only a person can settle, and reports
+// the skills in it so the interface can offer the choice.
+func (a *App) conflictError(c *ctx, upstream string, files []string) error {
+	dir := c.hub.Dir
+	bySkill := map[string][]string{}
+	var names, other []string
 	for _, f := range files {
 		n := skillOfPath(f)
 		if n == "" {
-			n = f
+			other = append(other, f)
+			continue
 		}
-		if !slices.Contains(what, n) {
-			what = append(what, n)
+		if bySkill[n] == nil {
+			names = append(names, n)
 		}
+		bySkill[n] = append(bySkill[n], f)
 	}
-	return zh(fmt.Errorf("another device changed the same files; your hub was left unchanged:\n  %s\n"+
-		"Resolve it by hand in %s (git merge %s, fix, git add -A, git commit), then run lss push.",
-		strings.Join(files, "\n  "), dir, upstream),
-		"兩台電腦改了同樣的內容，lss 沒辦法替你決定要留哪一份，所以這台的 hub 沒有變動。有衝突的是：%s。請到 %s 手動合併（git merge %s，改好後 git add -A、git commit），再推送一次。",
-		strings.Join(what, "、"), dir, upstream)
+	sort.Strings(names)
+	head := "another device changed the same files; your hub was left unchanged:\n  " + strings.Join(files, "\n  ") + "\n"
+	if len(other) > 0 {
+		// hub or device settings: there is no skill to choose a version of
+		return zh(fmt.Errorf("%sResolve it by hand in %s (git merge %s, fix, git add -A, git commit), then run lss push.", head, dir, upstream),
+			"兩台電腦改了同樣的設定，lss 沒辦法替你決定要留哪一份，所以這台的 hub 沒有變動。有衝突的是：%s。請到 %s 手動合併（git merge %s，改好後 git add -A、git commit），再推送一次。",
+			strings.Join(append(names, other...), "、"), dir, upstream)
+	}
+	var cs []conflict
+	for _, n := range names {
+		skillDir, src := hub.SkillsDir+"/"+n, hub.SourcesDir+"/"+n+".yaml"
+		cf := conflict{Skill: n, Files: bySkill[n], Mine: versionAt(c, "HEAD", skillDir, src), Theirs: versionAt(c, upstream, skillDir, src)}
+		for _, p := range []string{skillDir, src} {
+			// the source record alone only matters when the files are the same
+			if cf.Diff, _ = gitx.Run(dir, "diff", upstream, "HEAD", "--", p); cf.Diff != "" {
+				break
+			}
+		}
+		if len(cf.Diff) > maxDiff {
+			cf.Diff = strings.ToValidUTF8(cf.Diff[:maxDiff], "") + "\n…"
+		}
+		cs = append(cs, cf)
+	}
+	a.note(func(r *report) { r.Conflicts = cs })
+	list := strings.Join(names, ",")
+	return zh(fmt.Errorf("%sChoose a version for each skill:\n  lss push --keep-mine %s     (this device's)\n  lss push --keep-theirs %s   (GitHub's)", head, list, list),
+		"兩台電腦改了同一個 skill，lss 沒辦法替你決定要留哪一份，所以這台的 hub 沒有變動。有衝突的是：%s。再推送一次，就可以在介面上選要用哪一份；用終端機的話，執行 lss push --keep-mine（用這台的）或 --keep-theirs（用 GitHub 的），後面加上 skill 名稱。",
+		strings.Join(names, "、"))
+}
+
+// versionAt says who last changed a skill on one side, and when.
+func versionAt(c *ctx, rev, skillDir, src string) version {
+	var v version
+	if _, err := gitx.Run(c.hub.Dir, "rev-parse", "--verify", "--quiet", rev+":"+skillDir); err != nil {
+		v.Removed = true
+	}
+	out, err := gitx.Run(c.hub.Dir, "log", "-1", "--format=%aI%n%(trailers:key=lss-device,valueonly)", rev, "--", skillDir, src)
+	if err != nil {
+		return v
+	}
+	when, id, _ := strings.Cut(out, "\n")
+	v.When = when
+	if id = strings.TrimSpace(id); id != "" {
+		v.Device = deviceName(c, id)
+	}
+	return v
+}
+
+// keepFlags adds the flags that settle a conflict; the returned function
+// stores what was given once the flags are parsed.
+func keepFlags(fs *flag.FlagSet) func(a *App) error {
+	mine := fs.String("keep-mine", "", "on a conflict, keep this device's version of these skills (comma-separated)")
+	theirs := fs.String("keep-theirs", "", "on a conflict, keep GitHub's version of these skills (comma-separated)")
+	return func(a *App) error {
+		a.keep = map[string]string{}
+		for _, n := range splitList(*mine) {
+			a.keep[n] = "mine"
+		}
+		for _, n := range splitList(*theirs) {
+			if a.keep[n] != "" {
+				return fmt.Errorf("%w: %s is in both --keep-mine and --keep-theirs", ErrUsage, n)
+			}
+			a.keep[n] = "theirs"
+		}
+		return nil
+	}
 }
