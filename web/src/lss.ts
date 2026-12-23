@@ -148,6 +148,18 @@ export interface Choice {
   name: string;
   description?: string;
 }
+// Conflict is a skill two computers changed: the user picks a version.
+export interface Version {
+  device?: string;
+  when?: string;
+  removed?: boolean;
+}
+export interface Conflict {
+  skill: string;
+  mine: Version;
+  theirs: Version;
+  diff?: string; // from GitHub's version (-) to this computer's (+)
+}
 export interface Report {
   installed?: string[];
   updated?: string[];
@@ -160,6 +172,7 @@ export interface Report {
   installer?: boolean;
   remote?: "moved" | "renamed" | "conflict" | "replaced";
   backup?: string;
+  conflicts?: Conflict[];
   deployed?: { agents: string[]; dir: string; skills: string[]; changed?: string[]; skipped?: { skill: string; why: string }[]; error?: string }[];
 }
 interface RunResult {
@@ -235,12 +248,40 @@ export async function run(args: string[], label: string, done?: string): Promise
   const o = await exec(args, label);
   if (!o) return null;
   if (o.choices) return o.choices;
+  if (offerChoice(o, args, label, done)) return null;
   if (!o.ok || READS.has(args.join(" "))) {
     log.open = true;
     return null;
   }
   toast(done || "完成：" + label, o.notes.warn.length ? "warning" : "success", [o.notes.ok, ...o.notes.warn].filter(Boolean).join("；") || undefined);
   return null;
+}
+
+// ---- conflicts ----
+// When a push or pull stops because two computers changed the same skill, the
+// user picks a version of each and the same command runs again with the choice.
+export const clash = reactive({
+  open: false,
+  list: [] as Conflict[],
+  pick: {} as Record<string, "mine" | "theirs">,
+  cmd: "",
+  label: "",
+  done: undefined as string | undefined,
+});
+
+function offerChoice(o: Outcome, args: string[], label: string, done?: string): boolean {
+  const list = o.report?.conflicts;
+  if (o.ok || !list?.length) return false;
+  // a retry that meets a new conflict keeps the picks already made
+  if (args.length === 1) clash.pick = {};
+  Object.assign(clash, { open: true, list, cmd: args[0], label, done });
+  return true;
+}
+
+export async function settle() {
+  const names = (side: string) => Object.keys(clash.pick).filter((n) => clash.pick[n] === side).join(",");
+  clash.open = false;
+  await run([clash.cmd, "--keep-mine", names("mine"), "--keep-theirs", names("theirs")], clash.label, clash.done);
 }
 
 // ---- work dialog ----
@@ -348,6 +389,7 @@ export async function pushNow() {
   const o = await exec(["push"], "推送");
   work.pushing = false;
   work.pushed = o?.ok ? "ok" : "failed";
+  if (o && offerChoice(o, ["push"], "推送到 GitHub", "已推送到 GitHub")) work.open = false;
 }
 
 // shortSource turns what the user pasted into something readable in one line.

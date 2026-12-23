@@ -909,3 +909,13 @@ tr:hover .row-remove,
   [data-nav]:not([aria-current]):hover svg { translate: none; }
   [data-nav]:active { scale: none; }
 }
+
+/* choosing between two versions of a skill */
+.clash { display: grid; gap: 14px; }
+.clash > li { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--balsa-color-border); border-radius: 10px; }
+.clash h3 { font-family: var(--lss-display); font-weight: 650; overflow-wrap: anywhere; }
+.clash-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.clash-sides p { margin-top: 6px; font-size: 0.8rem; color: var(--balsa-color-muted-foreground); text-align: center; }
+.clash details { min-width: 0; }
+.clash summary { cursor: pointer; width: fit-content; color: var(--lss-line); font-size: 0.8rem; }
+.clash summary + * { margin-top: 8px; }

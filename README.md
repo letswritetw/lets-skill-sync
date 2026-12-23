@@ -166,7 +166,7 @@ lss schedule on
 | `lss targets path <名稱> <資料夾>` | 這台裝置自訂某 agent 的 skills 路徑（`default` 還原） |
 | `lss targets mode <auto\|link\|copy\|default> [名稱]` | 部署方式 |
 | `lss exclude / include <skill...>` | 某個 skill 不要放在這台裝置 |
-| `lss push [-m 訊息]` / `lss pull` | 與 GitHub 同步 |
+| `lss push [-m 訊息]` / `lss pull` | 與 GitHub 同步。兩台改了同一個 skill 時，加 `--keep-mine <名稱,...>`（用這台的）或 `--keep-theirs <名稱,...>`（用 GitHub 的） |
 | `lss config auto-push on\|off` | 每次變更後自動推送 |
 | `lss config auto-update daily\|weekly\|12h\|off` | 讓這台電腦在拉取時定期從 GitHub 更新 skills，並推送給其他電腦。整個 hub 只會有一台負責，避免兩台同時更新 |
 | `lss schedule on [--every 30m] \| off \| status` | 背景定時拉取（macOS launchd、Windows 工作排程器、Linux systemd／cron） |
@@ -221,7 +221,7 @@ git add .lss .claude/skills .github/skills && git commit -m "Add project skills"
 - 安裝與 `doctor` 會檢查 **Windows 不允許的檔名**（`<>:"|?*`、`CON`/`AUX` 等保留名、結尾的點或空白）與只差大小寫的檔名。
 - hub 設定 `core.autocrlf=false` 並寫入 `.gitattributes`（`* text=auto eol=lf`），同一個 skill 在每台電腦的內容位元組都一樣。
 - **只動自己管理的東西**：symlink/junction 指向 hub、或複製的資料夾內有 `.lss-managed` 標記，才會被更新或刪除。你手動放在 `~/.claude/skills` 的 skill 永遠不會被覆蓋；同名衝突時會略過，`--force` 才會先備份到 `~/.lss/backups/` 再取代。
-- **兩台電腦更新了同一個 skill** 時，推送或拉取會自動合併，採用較晚更新的那一版（有一台剛固定版本就用固定的那版）；兩邊的紀錄都留在 git 歷史裡。手動改過的內容不會自動取捨，會列出衝突的檔案讓你決定。
+- **兩台電腦更新了同一個 skill** 時，推送或拉取會自動合併，採用較晚更新的那一版（有一台剛固定版本就用固定的那版）；兩邊的紀錄都留在 git 歷史裡。手動改過的內容不會自動取捨：介面會列出兩份的差異，讓你按「用這台的」或「用 GitHub 的」；終端機用 `lss push --keep-mine <名稱,...>` 或 `--keep-theirs <名稱,...>`。
 - 複製模式用內容雜湊判斷是否需要更新（忽略 CRLF 差異）。
 
 ## 開發
