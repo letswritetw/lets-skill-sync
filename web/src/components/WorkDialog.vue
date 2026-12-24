@@ -12,7 +12,7 @@ const emit = defineEmits<{ open: [name: string] }>();
 
 const verb = computed(() => VERBS[work.kind]);
 // the word for taking a held-back skill in after all
-const anyway = computed(() => (work.kind === "reattach" ? "接回" : "安裝"));
+const anyway = computed(() => (work.kind === "reattach" ? "接回" : work.kind === "update" ? "更新" : "安裝"));
 const title = computed(() => {
   if (work.phase === "working") return `正在${verb.value}`;
   if (work.phase === "failed") return work.kind === "reattach" ? "沒有接回來源" : `沒有${verb.value}完成`;
@@ -21,7 +21,9 @@ const title = computed(() => {
       ? `接回 ${names.value.length} 個，${failed.value.length} 個沒有接回`
       : work.kind === "import"
         ? `收進 ${names.value.length} 個，${failed.value.length} 個沒有收進`
-        : `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
+        : work.kind === "update"
+          ? `更新 ${names.value.length} 個，${failed.value.length} 個沒有更新`
+          : `裝好 ${names.value.length} 個，${failed.value.length} 個沒有裝`;
   if (work.kind === "update" && !names.value.length) return "已經是最新版";
   return { install: "安裝好了", update: "更新好了", remove: "移除了", reattach: "來源接回來了", import: "收進 hub 了" }[work.kind];
 });
@@ -104,7 +106,7 @@ function look(name: string) {
             </li>
           </ul>
           <div v-if="failed.length" class="work-failed">
-            <p class="work-failed-head">沒有{{ work.kind === "import" ? "收進" : "裝" }}的 {{ failed.length }} 個</p>
+            <p class="work-failed-head">沒有{{ work.kind === "import" ? "收進" : work.kind === "update" ? "更新" : "裝" }}的 {{ failed.length }} 個</p>
             <ul>
               <li v-for="f in failed" :key="f.skill">
                 <b>{{ f.skill }}</b><span>{{ f.zh || f.why }}</span>
@@ -119,7 +121,7 @@ function look(name: string) {
           </div>
           <div v-if="risky.length" class="work-anyway">
           <template v-if="!confirming">
-            <span>確定可以信任的話，可以略過安全掃描安裝。</span>
+            <span>確定可以信任的話，可以略過安全掃描{{ anyway }}。</span>
             <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ anyway }} {{ risky.length }} 個</Button>
           </template>
           <template v-else>
@@ -164,7 +166,7 @@ function look(name: string) {
         <p v-if="work.outcome?.error && !failed.length" class="quiet mono break-all text-xs">{{ work.outcome.error }}</p>
         <div v-if="risky.length" class="work-anyway">
           <template v-if="!confirming">
-            <span>確定可以信任的話，可以略過安全掃描安裝。</span>
+            <span>確定可以信任的話，可以略過安全掃描{{ anyway }}。</span>
             <Button size="sm" variant="outline" color="destructive" :prefix-icon="ShieldAlert" @click="confirming = true">仍要{{ anyway }} {{ risky.length }} 個</Button>
           </template>
           <template v-else>

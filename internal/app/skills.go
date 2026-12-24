@@ -223,6 +223,7 @@ func (a *App) cmdUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
+	a.note(func(rep *report) { rep.Failed = r.failures })
 	if !*check {
 		a.printf("%d skill(s) updated\n", len(r.updated))
 		a.note(func(rep *report) { rep.Updated = r.updated })
@@ -234,7 +235,7 @@ func (a *App) cmdUpdate(args []string) error {
 		}
 	}
 	if len(r.failures) > 0 {
-		return zh(fmt.Errorf("%d source(s) could not be updated", len(r.failures)), "有 %d 個來源沒有更新成功（下載失敗、來源刪掉了 skill，或新版有高風險內容），原因在下面的原文；其他的已照常更新。", len(r.failures))
+		return zh(fmt.Errorf("%d source(s) could not be updated", len(r.failures)), "有 %d 個來源沒有更新成功（下載失敗、來源刪掉了 skill，或新版有高風險內容），原因在下面；其他的已照常更新。", len(r.failures))
 	}
 	return nil
 }
@@ -242,7 +243,7 @@ func (a *App) cmdUpdate(args []string) error {
 type refreshResult struct {
 	updated  []string                 // changed (or, with check, changeable) skills
 	pending  map[string]pendingUpdate // with check: what is waiting upstream
-	failures []string
+	failures []failure                // a source that could not be fetched is named by its address
 }
 
 // refreshSkills compares skills with their sources and, unless check is
@@ -287,7 +288,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 		src := source.FromManifest(k.src, "", k.ref)
 		f, err := source.Fetch(src)
 		if err != nil {
-			res.failures = append(res.failures, fmt.Sprintf("%s: %s", k.src, firstLine(err.Error())))
+			res.failures = append(res.failures, failureOf(k.src, err))
 			continue
 		}
 		sort.Strings(groups[k])
@@ -295,7 +296,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 			info := c.man.Skills[name]
 			dir := filepath.Join(f.Root, filepath.FromSlash(info.Path))
 			if _, err := os.Stat(filepath.Join(dir, skill.FileName)); err != nil {
-				res.failures = append(res.failures, fmt.Sprintf("%s: %s no longer exists in %s", name, info.Path, k.src))
+				res.failures = append(res.failures, failureOf(name, fmt.Errorf("%s no longer exists in %s", info.Path, k.src)))
 				continue
 			}
 			newHash, err := fsutil.HashDir(dir, hubSkip)
@@ -319,7 +320,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 			}
 			a.step("scan")
 			if err := a.checkSkill(name, dir, allowRisky); err != nil {
-				res.failures = append(res.failures, err.Error())
+				res.failures = append(res.failures, failureOf(name, err))
 				continue
 			}
 			if err := fsutil.ReplaceDir(dir, c.hub.SkillPath(name), hubSkip); err != nil {
@@ -337,7 +338,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 		f.Close()
 	}
 	for _, fl := range res.failures {
-		a.printf("  failed   %s\n", fl)
+		a.printf("  failed   %s: %s\n", fl.Skill, strings.TrimPrefix(fl.Why, fl.Skill+": "))
 	}
 	if c.project == "" {
 		a.rememberUpdates(only, check, res)
@@ -346,7 +347,9 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 		a.printf("%d update(s) available\n", len(res.updated))
 		return res, nil
 	}
-	a.step("hub")
+	if len(res.updated) > 0 {
+		a.step("hub")
+	}
 	if err := c.hub.SaveManifest(c.man); err != nil {
 		return nil, err
 	}

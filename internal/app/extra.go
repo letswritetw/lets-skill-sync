@@ -38,7 +38,7 @@ func (a *App) checkSkill(name, dir string, allowRisky bool) error {
 			}
 		}
 		return &riskError{
-			zhError:  zhError{fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), fmt.Sprintf("%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過列出的內容、確定可以信任，再在介面按「仍要安裝」，或在終端機加 --allow-risky。", name, high)},
+			zhError:  zhError{fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), fmt.Sprintf("%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過列出的內容、確定可以信任，再按介面上「仍要」開頭的按鈕，或在終端機加 --allow-risky。", name, high)},
 			findings: lines,
 		}
 	}

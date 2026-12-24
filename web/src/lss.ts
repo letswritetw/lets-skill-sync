@@ -342,6 +342,8 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
     return o;
   }
   work.outcome = o;
+  // the scan is often over before the next poll sees it
+  if (o.report?.failed?.some((f) => f.risky?.length)) work.step = "scan";
   const names = o.report?.installed ?? o.report?.updated ?? o.report?.reattached ?? [];
   // some skills of a pack went in, some did not
   work.phase = o.ok ? "done" : names.length ? "partial" : "failed";
@@ -355,13 +357,13 @@ export async function doWork(kind: WorkKind, args: string[], subject: string, op
   return o;
 }
 
-// installAnyway runs the last install again for skills the audit held
-// back, once the user has read what it found.
+// installAnyway runs the last install or update again for skills the audit
+// held back, once the user has read what it found.
 export function installAnyway(names: string[]) {
   const { kind, args, subject, again } = work;
   if (kind === "reattach") return doWork(kind, [...args, "--allow-risky"], subject, { again: again ?? undefined });
-  // import names the skills to take in; the others are already in the hub
-  if (kind === "import") return doWork(kind, ["import", ...names, "--allow-risky"], names.join("、"));
+  // import and update name the skills to take in; the others are already done
+  if (kind === "import" || kind === "update") return doWork(kind, [kind, ...names, "--allow-risky"], names.join("、"));
   const base: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--skill") i++;
