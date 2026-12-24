@@ -84,7 +84,7 @@ type report struct {
 	// Remote says what lss remote did: moved, renamed, conflict or replaced
 	Remote string    `json:"remote,omitempty"`
 	Backup string    `json:"backup,omitempty"` // where a replaced hub was kept
-	Failed []failure `json:"failed,omitempty"` // skills an install left out, and why
+	Failed []failure `json:"failed,omitempty"` // skills an install or update left out, and why
 	// Conflicts are the skills only the user can choose a version of
 	Conflicts []conflict  `json:"conflicts,omitempty"`
 	Synced    bool        `json:"synced"` // a sync ran (it may have had nothing to do)

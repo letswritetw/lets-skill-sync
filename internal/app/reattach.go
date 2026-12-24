@@ -109,7 +109,7 @@ func (a *App) cmdReattach(args []string) error {
 			ours, _ := fsutil.HashDir(c.hub.SkillPath(fd.Name), hubSkip)
 			if theirs != ours {
 				// the hub holds another version: take the source's, checked
-				if err := a.checkSkill(fd.Name, fd.Dir, *allowRisky); err != nil {
+				if err := a.checkSkill(fd.Name, fd.Dir, "", *allowRisky); err != nil {
 					failed = append(failed, failureOf(fd.Name, err))
 					continue
 				}
