@@ -20,25 +20,35 @@ import (
 // ---- audit ----
 
 // checkSkill audits dir and prints findings. It returns an error when a
-// high-severity finding exists and allowRisky is false.
-func (a *App) checkSkill(name, dir string, allowRisky bool) error {
+// high-severity finding exists and allowRisky is false. For an update,
+// installed is the version already in the hub: what it has too is not held
+// back again. It is "" when there is nothing to compare with.
+func (a *App) checkSkill(name, dir, installed string, allowRisky bool) error {
 	fs, err := audit.Dir(dir)
 	if err != nil {
 		return err
 	}
-	high, med := audit.Count(fs)
-	for _, f := range fs {
-		a.printf("  %-6s %s/%s:%d  [%s] %s\n", f.Severity, name, f.File, f.Line, f.Rule, f.Text)
+	var old []audit.Finding
+	if installed != "" {
+		old, _ = audit.Dir(installed) // unreadable: everything counts as new
 	}
-	if high > 0 && !allowRisky {
-		var lines []audit.Finding
-		for _, f := range fs {
-			if f.Severity == audit.High {
+	known := audit.Known(old, fs)
+	high, med := audit.Count(fs)
+	var lines []audit.Finding // high and new
+	for i, f := range fs {
+		mark := ""
+		if f.Severity == audit.High {
+			if known[i] {
+				mark = "  (already in the installed version)"
+			} else {
 				lines = append(lines, f)
 			}
 		}
+		a.printf("  %-6s %s/%s:%d  [%s] %s%s\n", f.Severity, name, f.File, f.Line, f.Rule, f.Text, mark)
+	}
+	if n := len(lines); n > 0 && !allowRisky {
 		return &riskError{
-			zhError:  zhError{fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, high), fmt.Sprintf("%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過列出的內容、確定可以信任，再按介面上「仍要」開頭的按鈕，或在終端機加 --allow-risky。", name, high)},
+			zhError:  zhError{fmt.Errorf("%s: %d high-risk finding(s); read the lines above, then re-run with --allow-risky if you trust it", name, n), fmt.Sprintf("%s 的安全掃描找到 %d 項高風險內容，所以沒有安裝或更新。看過列出的內容、確定可以信任，再按介面上「仍要」開頭的按鈕，或在終端機加 --allow-risky。", name, n)},
 			findings: lines,
 		}
 	}
@@ -203,7 +213,7 @@ func (a *App) cmdImport(args []string) error {
 			// the skill never reaches the hub, so nothing is committed or
 			// pushed for it; the backup below is the only copy kept
 		} else if c.man.Skills[cd.name] == nil && !dirExists(c.hub.SkillPath(cd.name)) {
-			if err := a.checkSkill(cd.name, real, *allowRisky); err != nil {
+			if err := a.checkSkill(cd.name, real, "", *allowRisky); err != nil {
 				a.printf("  skip      %v\n", err)
 				risky[cd.name] = true
 				held = append(held, failureOf(cd.name, err))

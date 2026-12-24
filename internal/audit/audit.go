@@ -32,6 +32,7 @@ type Finding struct {
 	Severity Severity `json:"severity"`
 	Rule     string   `json:"rule"`
 	Text     string   `json:"text"`
+	full     string   // the whole line: Text is cut short and must not decide what is known
 }
 
 type rule struct {
@@ -123,13 +124,13 @@ func scan(file string, b []byte) []Finding {
 		}
 		for _, r := range rules {
 			if r.re.MatchString(line) {
-				out = append(out, Finding{file, n, r.sev, r.id, clip(line)})
+				out = append(out, Finding{file, n, r.sev, r.id, clip(line), line})
 			}
 		}
 	invisibleCheck:
 		for _, r := range line {
 			if invisible(r) {
-				out = append(out, Finding{file, n, High, "invisible-text", "contains invisible Unicode characters"})
+				out = append(out, Finding{file, n, High, "invisible-text", "contains invisible Unicode characters", line})
 				break
 			}
 		}
@@ -156,7 +157,7 @@ func scan(file string, b []byte) []Finding {
 				rest, inComment = rest[j+3:], false
 			}
 			if len(strings.TrimSpace(hidden.String())) > 40 {
-				out = append(out, Finding{file, n, Medium, "hidden-comment", clip(line)})
+				out = append(out, Finding{file, n, Medium, "hidden-comment", clip(line), line})
 			}
 		}
 	}
@@ -188,6 +189,26 @@ func clip(s string) string {
 		return string(r[:119]) + "…"
 	}
 	return s
+}
+
+// Known reports, for each finding in now, whether old already has it: the
+// same rule on the same line of the same file, wherever that line moved to.
+// A line that appears more often than before is known only as often as it was.
+func Known(old, now []Finding) []bool {
+	type key struct{ file, rule, line string }
+	left := map[key]int{}
+	for _, f := range old {
+		left[key{f.File, f.Rule, f.full}]++
+	}
+	known := make([]bool, len(now))
+	for i, f := range now {
+		k := key{f.File, f.Rule, f.full}
+		if left[k] > 0 {
+			left[k]--
+			known[i] = true
+		}
+	}
+	return known
 }
 
 // Count returns how many findings have each severity.

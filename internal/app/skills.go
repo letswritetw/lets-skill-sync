@@ -198,7 +198,7 @@ func (a *App) admit(c *ctx, fd source.Found, srcID string, force, allowRisky boo
 	for _, p := range probs {
 		a.printf("  warning: %s/%s %s\n", fd.Name, p.Path, p.Reason)
 	}
-	return a.checkSkill(fd.Name, fd.Dir, allowRisky)
+	return a.checkSkill(fd.Name, fd.Dir, "", allowRisky)
 }
 
 func (a *App) cmdUpdate(args []string) error {
@@ -319,7 +319,7 @@ func (a *App) refreshSkills(c *ctx, only []string, check, allowRisky bool) (*ref
 				continue
 			}
 			a.step("scan")
-			if err := a.checkSkill(name, dir, allowRisky); err != nil {
+			if err := a.checkSkill(name, dir, c.hub.SkillPath(name), allowRisky); err != nil {
 				res.failures = append(res.failures, failureOf(name, err))
 				continue
 			}
